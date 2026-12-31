@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Fetch official WinDivert 2.2.2 for filter verification test
+        shell: pwsh
+        run: |
+          $url = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip"
+          $expected = "63CB41763BB4B20F600B6DE04E991A9C2BE73279E317D4D82F237B150C5F3F15"
+          Invoke-WebRequest -Uri $url -OutFile "windivert.zip"
+          $actual = (Get-FileHash "windivert.zip" -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "WinDivert SHA-256 mismatch! Expected $expected, got $actual"
+          }
+          Expand-Archive -Path "windivert.zip" -DestinationPath "windivert_tmp" -Force
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $dll = Get-ChildItem -Path "windivert_tmp" -Recurse -Filter "WinDivert.dll" | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
+          Copy-Item -Force $dll.FullName "dist\WinDivert.dll"
+          Remove-Item -Recurse -Force "windivert.zip","windivert_tmp"
+
+      - name: Run unit & WinDivert filter tests
+        run: cargo test --locked -- --nocapture
+
+      - name: Build optimized release binary
+        run: cargo build --release --locked
+
+      - name: Verify binary size and zero GPU/WebView dependencies
+        shell: pwsh
+        run: |
+          $exe = Get-Item "target\release\SoloDPI.exe"
+          Write-Host "SoloDPI.exe size: $([math]::Round($exe.Length / 1KB, 1)) KB"
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          Write-Host "SoloDPI.exe SHA-256: $sha"

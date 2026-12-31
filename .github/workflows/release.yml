@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attest (e.g. v0.3.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Download & verify official WinDivert 2.2.2
+        shell: pwsh
+        run: |
+          $url = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip"
+          $expected = "63CB41763BB4B20F600B6DE04E991A9C2BE73279E317D4D82F237B150C5F3F15"
+          Invoke-WebRequest -Uri $url -OutFile "windivert.zip"
+          $actual = (Get-FileHash "windivert.zip" -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "WinDivert SHA-256 mismatch! Expected $expected, got $actual"
+          }
+          Expand-Archive -Path "windivert.zip" -DestinationPath "windivert_tmp" -Force
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $dll = Get-ChildItem -Path "windivert_tmp" -Recurse -Filter "WinDivert.dll" | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
+          $sys = Get-ChildItem -Path "windivert_tmp" -Recurse -Filter "WinDivert64.sys" | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
+          Copy-Item -Force $dll.FullName "dist\WinDivert.dll"
+          Copy-Item -Force $sys.FullName "dist\WinDivert64.sys"
+          Remove-Item -Recurse -Force "windivert.zip","windivert_tmp"
+
+      - name: Run full test suite
+        run: cargo test --locked -- --nocapture
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Package portable release & SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          Copy-Item -Force "target\release\SoloDPI.exe" "dist\SoloDPI.exe"
+          Copy-Item -Force "LICENSE" "dist\LICENSE"
+          $zipPath = "dist\SoloDPI-$tag-win64.zip"
+          Compress-Archive -Path "dist\SoloDPI.exe","dist\WinDivert.dll","dist\WinDivert64.sys","dist\LICENSE" -DestinationPath $zipPath -Force
+
+          $lines = @()
+          foreach ($f in @("SoloDPI.exe","WinDivert.dll","WinDivert64.sys","SoloDPI-$tag-win64.zip")) {
+            $h = (Get-FileHash "dist\$f" -Algorithm SHA256).Hash
+            $lines += "$h  $f"
+          }
+          $lines | Out-File -FilePath "dist\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Generate Sigstore Build Provenance Attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/SoloDPI.exe
+            dist/SoloDPI-${{ steps.meta.outputs.tag }}-win64.zip
+
+      - name: Upload verified assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zip = "dist\SoloDPI-$tag-win64.zip"
+          $sums = "dist\SHA256SUMS.txt"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $sums --clobber
+          } else {
+            gh release create $tag $zip $sums --title "SoloDPI $tag" --generate-notes
+          }

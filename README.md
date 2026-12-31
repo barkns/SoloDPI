@@ -8,9 +8,10 @@
 **Per-application, zero-latency, native Rust DPI bypass utility for Windows.**
 
 <p>
-  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/badge/release-v0.3.0-111111?style=flat-square&labelColor=222222" alt="Release v0.3.0"></a>
+  <a href="https://github.com/barkns/SoloDPI/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/barkns/SoloDPI/ci.yml?style=flat-square&label=CI%20Build&labelColor=222222&color=2e7d32" alt="CI Status"></a>
+  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/github/v/release/barkns/SoloDPI?style=flat-square&label=Release&labelColor=222222&color=111111" alt="Latest Release"></a>
+  <a href="https://github.com/barkns/SoloDPI/attestations"><img src="https://img.shields.io/badge/provenance-Sigstore%20Attested-111111?style=flat-square&labelColor=222222" alt="Sigstore Build Provenance"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-111111?style=flat-square&labelColor=222222" alt="Windows x64">
-  <img src="https://img.shields.io/badge/size-622%20KB-111111?style=flat-square&labelColor=222222" alt="622 KB">
   <img src="https://img.shields.io/badge/idle%20CPU-0.0%25-111111?style=flat-square&labelColor=222222" alt="0.0% Idle CPU">
   <img src="https://img.shields.io/badge/tray%20RAM-~1.9%20MB-111111?style=flat-square&labelColor=222222" alt="1.9 MB Tray RAM">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=222222" alt="MIT License"></a>
@@ -19,6 +20,7 @@
 <p>
   <b><a href="#-türkçe">🇹🇷 Türkçe</a></b> &nbsp;·&nbsp;
   <b><a href="#-english">🇬🇧 English</a></b> &nbsp;·&nbsp;
+  <a href="#güvenlik-ve-virüssüzlük-kanıtı">Güvenlik & Doğrulama</a> &nbsp;·&nbsp;
   <a href="https://github.com/barkns/SoloDPI/releases/latest">İndir / Download</a>
 </p>
 
@@ -113,7 +115,7 @@ Klasik GoodbyeDPI `.cmd` dosyalarını veya Windows servislerini çalıştırdı
 3. `SoloDPI.exe` dosyasına çift tıklayın (WinDivert çekirdek sürücüsü için Yönetici izni ister).
 4. Listeden DPI'ya bağlamak istediğiniz uygulamaları açın — hepsi bu.
 
-> **Antivirüs Notu:** `WinDivert.dll` ve `WinDivert64.sys` açık kaynaklı ağ paket sürücüleridir. Bazı antivirüsler yanlış pozitif verebilir; gerekirse klasörü Windows Defender dışlamalarına ekleyin. (Kaspersky yüklüyse WinDivert tabanlı tüm DPI araçlarını engelleyebilir.)
+> **Önemli:** Bilgisayarınızda daha önce kurulu bir GoodbyeDPI Windows servisi varsa çakışma olmaması için önce eski servisi (`service_remove.cmd`) kaldırın.
 
 #### Kaynak Koddan Derleme
 Gereksinimler: **Windows 10/11 (x64)**, **Rust (MSVC)**, **Visual Studio Build Tools (C++)**.
@@ -124,6 +126,42 @@ cd SoloDPI
 .\build.ps1
 ```
 Derlenen çalıştırılabilir dosya `dist\SoloDPI.exe` konumuna üretilir. Yanına [WinDivert 2.2](https://reqrypt.org/windivert.html) (`x64`) içindeki `WinDivert.dll` ve `WinDivert64.sys` dosyalarını koymanız yeterlidir.
+
+---
+
+### Güvenlik ve Virüssüzlük Kanıtı
+
+*"Güvenin, virüs yok"* demek hiçbir zaman yeterli değildir. SoloDPI'ın tamamen temiz ve değiştirilmemiş olduğunu **sözle değil, kendinizin test edebileceği 6 somut kanıtla** doğrulayabilirsiniz:
+
+| Kanıt Katmanı | Nasıl Doğrularsınız? | Ne Kanıtlar? |
+|---|---|---|
+| **1. GitHub Sunucularında Derleme + Sigstore İmzası** | `gh attestation verify SoloDPI.exe --repo barkns/SoloDPI` | `SoloDPI.exe` şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında bu kaynak koddan derlenip kriptografik olarak mühürlenmiştir. |
+| **2. SHA-256 Bütünlük Dosyası** | `Get-FileHash SoloDPI.exe -Algorithm SHA256` | İndirdiğiniz dosyanın Release sayfasındaki `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu doğrular. |
+| **3. Resmi İmzalı `WinDivert64.sys`** | `Get-AuthenticodeSignature WinDivert64.sys` | Sürücü dosyası doğrudan resmi [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) paketinden SHA-256 kontrolüyle alınır ve geçerli dijital imzaya (`Valid`) sahiptir. İsterseniz silip `reqrypt.org`'dan kendiniz indirip koyabilirsiniz. |
+| **4. Yalnızca 3 Bağımlılık · Sıfır Telemetri** | [`Cargo.toml`](Cargo.toml) dosyasını inceleyin | Yalnızca `windows-sys`, `serde`, `serde_json` kullanılır. Tek bir HTTP istemcisi, analitik, şifreleyici veya paketleyici (`UPX`) yoktur. |
+| **5. Sıfır Arka Plan İnternet Trafiği** | Windows Kaynak İzleyici (`resmon.exe`) | SoloDPI hiçbir geliştirici sunucusuna bağlanmaz. Kendi başına dışarı gönderdiği tek paket, siz elle **`Test Et`** tuşuna bastığınızda `discord.com:443` ve `77.88.8.8:1253`'e giden test isteğidir. |
+| **6. Sıfır Güven: Kendiniz Derleyin** | `git clone` → `.\build.ps1` | Hiçbir hazır `.exe`'ye güvenmek zorunda değilsiniz; tüm proje ~2.500 satır açık Rust kodudur ve 15 saniyede kendi bilgisayarınızda derlenir. |
+
+<details>
+<summary><b>Windows SmartScreen veya VirusTotal neden uyarı verebilir? (False Positive açıklaması)</b></summary>
+
+1. **Windows SmartScreen ("Bilinmeyen Yayımcı"):** Ticari EV kod imzalama sertifikaları yıllık yüzlerce dolar maliyetli olduğu için bağımsız açık kaynak Windows uygulamaları ilk dönemlerde bu uyarıyı gösterir. `Ek Bilgi → Yine de Çalıştır` diyebilir veya doğrudan kaynak koddan derleyebilirsiniz.
+2. **WinDivert Çekirdek Sürücüsü (`RiskTool` / `HackTool`):** `WinDivert64.sys` ağ paketlerini çekirdek seviyesinde yakaladığı için (VPN olmadan DPI aşmanın tek yolu budur) bazı antivirüsler — özellikle Kaspersky ve birkaç VirusTotal motoru — GoodbyeDPI dahil tüm WinDivert araçlarını yanlış pozitif olarak işaretler.
+3. **İşlem Listeleme ve Başlangıç API'leri:** Hangi uygulamanın DPI'dan geçeceğini belirlemek için çalışan `.exe` yollarını okuması (`OpenProcess`) ve kullanıcı açarsa başlangıç görevi eklemesi (`schtasks.exe`) makine öğrenimi tabanlı tarayıcılarda (`Wacatac.B!ml` vb.) sahte uyarı üretebilir.
+
+Detaylı doğrulama adımları için [`SECURITY.md`](SECURITY.md) dosyasına bakabilirsiniz.
+</details>
+
+<details>
+<summary><b>Sık Sorulan Sorular (Oyunlarda Anti-Cheat, Superonline, Kaspersky)</b></summary>
+
+- **Oyunlarda (Vanguard / VAC / Faceit) sorun veya ban riski olur mu?**  
+  Uygulama bazlı modda yalnızca seçtiğiniz uygulamaların (ör. Discord) el sıkışma paketlerine dokunulur; oyunlarınızın paketleri hiç değiştirilmeden normal internetinizden geçer.
+- **Superonline Fiber'de varsayılan yöntem çalışmazsa ne yapmalıyım?**  
+  `Durum` sekmesindeki **DPI YÖNTEMİ** şeridinden sırasıyla **`-9 · BadSeq`**, **`TTL 3`** ve **`-5 · Auto-TTL`** profillerini seçip **`Test Et`** tuşuna basın.
+- **Kaspersky kullanıyorsam neden çalışmıyor?**  
+  Kaspersky, WinDivert sürücüsünü engellemektedir; bu durum tüm GoodbyeDPI tabanlı araçlar için geçerlidir.
+</details>
 
 ---
 
@@ -195,6 +233,21 @@ Run unit tests (including WinDivert filter compilation & packet fragmentation te
 ```powershell
 cargo test
 ```
+
+---
+
+### Security, Verification & False Positives
+
+Don't take *"it's virus-free"* on faith. Every SoloDPI release is independently and cryptographically verifiable (full guide in [`SECURITY.md`](SECURITY.md)):
+
+- **GitHub Actions + Sigstore Build Provenance:** Official releases are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never built privately on a personal PC — and cryptographically attested with Sigstore. Verify any downloaded binary with one command:
+  ```powershell
+  gh attestation verify SoloDPI.exe --repo barkns/SoloDPI
+  ```
+- **SHA-256 Checksums (`SHA256SUMS.txt`):** Published alongside every release so you can verify file integrity via `Get-FileHash`.
+- **Official Digitally Signed `WinDivert64.sys`:** Downloaded directly from [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) with SHA-256 verification and valid kernel code signature (`Get-AuthenticodeSignature WinDivert64.sys`). You can also replace it with your own copy from `reqrypt.org`.
+- **3 Dependencies · Zero Telemetry · Zero Phone-Home:** Only `windows-sys`, `serde`, and `serde_json` in [`Cargo.toml`](Cargo.toml). No HTTP clients, no analytics, no packers (`UPX`), and zero background connections.
+- **Why SmartScreen / VirusTotal May Warn:** Unsigned indie Windows executables trigger Windows SmartScreen (`More info → Run anyway`), and WinDivert's kernel packet-interception driver triggers `RiskTool`/`HackTool` heuristics on some AV engines (the same false positives seen on GoodbyeDPI). You can always inspect the ~2,500 lines of Rust and build locally with `.\build.ps1`.
 
 ---
 
