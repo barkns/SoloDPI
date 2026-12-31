@@ -1,0 +1,9 @@
+/target/
+/dist/
+/logs/
+solodpi.config.json
+assets/logo_raw.png
+*.pdb
+*.log
+.DS_Store
+Thumbs.db
