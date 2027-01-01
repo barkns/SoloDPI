@@ -114,11 +114,18 @@ flowchart LR
 
 ### Kurulum ve Çalıştırma
 
-#### Tek Dosya Kurulum — Setup (Önerilen)
-1. [**Releases**](https://github.com/barkns/SoloDPI/releases/latest) sayfasından **`SoloDPI-v0.4.0-Setup.exe`** dosyasını indirin.
-2. Kurulum sihirbazını çalıştırın, istediğiniz klasörü seçin (varsayılan `C:\Program Files\SoloDPI`), isterseniz masaüstü kısayolu ve sessiz başlangıç seçeneklerini işaretleyip **Kur** deyin.
-3. Gerekli tüm dosyalar (`SoloDPI.exe`, resmi imzalı `WinDivert.dll` / `WinDivert64.sys`) otomatik kurulur; istediğiniz zaman Windows **Ayarlar → Uygulamalar** altından tek tıkla temizce kaldırabilirsiniz.
-4. *(İsteğe bağlı)* Kurulumsuz klasör isteyenler için aynı Release sayfasında **`SoloDPI-v0.4.0-portable-win64.zip`** taşınabilir paketi de bulunur.
+[**Releases**](https://github.com/barkns/SoloDPI/releases/latest) sayfasından ihtiyacınıza göre üç resmi paketten birini seçebilirsiniz:
+
+| Paket | Kimler İçin? | Öne Çıkan Avantaj |
+|---|---|---|
+| **`SoloDPI-v0.5.0-Setup.exe`** *(Önerilen)* | Çoğu kullanıcı | Koyu temalı yerel kurulum sihirbazı (Türkçe / İngilizce), özel klasör seçimi, isteğe bağlı sessiz başlangıç ve `Ayarlar → Uygulamalar` ile temiz kaldırma. |
+| **`SoloDPI-v0.5.0-x64.msi`** | En düşük AV yanlış pozitif & kurumsal kullanım | Resmi Microsoft Windows Installer (WiX) paketi; sessiz kurulum (`msiexec /i SoloDPI-v0.5.0-x64.msi /qn`) destekler. |
+| **`SoloDPI-v0.5.0-portable-win64.zip`** | Kurulumsuz kullanım | Ayıkla ve çalıştır; ayarlar ve günlükler doğrudan klasör içinde kalır. |
+
+#### Scoop ile Tek Komutta Kurulum
+```powershell
+scoop install https://raw.githubusercontent.com/barkns/SoloDPI/main/scoop/solodpi.json
+```
 
 > **Önemli:** Bilgisayarınızda daha önce kurulu bir GoodbyeDPI Windows servisi varsa çakışma olmaması için önce eski servisi (`service_remove.cmd`) kaldırın.
 
@@ -140,8 +147,8 @@ Derlenen çalıştırılabilir dosya `dist\SoloDPI.exe` konumuna üretilir. Yan�
 
 | Kanıt Katmanı | Nasıl Doğrularsınız? | Ne Kanıtlar? |
 |---|---|---|
-| **1. GitHub Sunucularında Derleme + Sigstore İmzası** | `gh attestation verify SoloDPI-v0.4.0-Setup.exe --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | Hem `SoloDPI-Setup.exe` hem `SoloDPI.exe` şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında bu kaynak koddan derlenip kriptografik olarak mühürlenmiştir. |
-| **2. SHA-256 Bütünlük Dosyası** | `Get-FileHash SoloDPI.exe -Algorithm SHA256` | İndirdiğiniz dosyanın Release sayfasındaki `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu doğrular. |
+| **1. GitHub Sunucularında Derleme + Sigstore & SBOM Kanıtı** | `gh attestation verify SoloDPI-v0.5.0-Setup.exe --repo barkns/SoloDPI`<br>`gh attestation verify SoloDPI-v0.5.0-x64.msi --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | `.exe`, `.msi`, taşınabilir `.zip` ve CycloneDX 1.5 SBOM listesi şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında derlenip Sigstore ile kriptografik olarak mühürlenmiştir. |
+| **2. SHA-256 Bütünlük Dosyası & CycloneDX SBOM** | `Get-FileHash SoloDPI-v0.5.0-x64.msi -Algorithm SHA256` | İndirdiğiniz dosyanın `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu ve içindeki tüm kütüphanelerin `SoloDPI-v0.5.0-sbom.cdx.json` ile eşleştiğini doğrular. |
 | **3. Resmi İmzalı `WinDivert64.sys`** | `Get-AuthenticodeSignature WinDivert64.sys` | Sürücü dosyası doğrudan resmi [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) paketinden SHA-256 kontrolüyle alınır ve geçerli dijital imzaya (`Valid`) sahiptir. İsterseniz silip `reqrypt.org`'dan kendiniz indirip koyabilirsiniz. |
 | **4. Yalnızca 3 Bağımlılık · Sıfır Telemetri** | [`Cargo.toml`](Cargo.toml) dosyasını inceleyin | Yalnızca `windows-sys`, `serde`, `serde_json` kullanılır. Tek bir HTTP istemcisi, analitik, şifreleyici veya paketleyici (`UPX`) yoktur. |
 | **5. Sıfır Arka Plan İnternet Trafiği** | Windows Kaynak İzleyici (`resmon.exe`) | SoloDPI hiçbir geliştirici sunucusuna bağlanmaz. Kendi başına dışarı gönderdiği tek paket, siz elle **`Test Et`** tuşuna bastığınızda `discord.com:443` adresine giden erişim testidir. |
@@ -233,11 +240,18 @@ flowchart LR
 
 ### Quick Start & Building from Source
 
-#### Single-EXE Windows Installer (Recommended)
-1. Download **`SoloDPI-v0.4.0-Setup.exe`** from [**Releases**](https://github.com/barkns/SoloDPI/releases/latest).
-2. Run the native dark-mode setup wizard, choose your preferred install folder (default `C:\Program Files\SoloDPI`), and click **Install** (`SoloDPI.exe`, `WinDivert.dll`, `WinDivert64.sys`, Start Menu & optional Desktop/Logon shortcuts are configured automatically).
-3. Uninstall cleanly anytime from Windows **Settings → Apps**.
-4. *(Optional)* A zero-install **`SoloDPI-v0.4.0-portable-win64.zip`** portable archive is also available on the same release page.
+Pick the package that fits your workflow from [**Releases**](https://github.com/barkns/SoloDPI/releases/latest):
+
+| Package | Best For | Highlights |
+|---|---|---|
+| **`SoloDPI-v0.5.0-Setup.exe`** *(Recommended)* | Most Windows users | Native dark-mode Inno Setup 6 wizard (EN / TR), custom directory picker, optional silent logon task, clean **Settings → Apps** uninstall. |
+| **`SoloDPI-v0.5.0-x64.msi`** | Lowest AV false-positive rate / Enterprise | Native Microsoft Windows Installer (WiX) package with silent deployment support (`msiexec /i SoloDPI-v0.5.0-x64.msi /qn`). |
+| **`SoloDPI-v0.5.0-portable-win64.zip`** | Zero-install portable use | Unzip and run; settings and logs stay inside the app folder. |
+
+#### Install via Scoop
+```powershell
+scoop install https://raw.githubusercontent.com/barkns/SoloDPI/main/scoop/solodpi.json
+```
 
 #### Build from Source
 Requirements: **Windows 10/11 (x64)**, **Rust toolchain (MSVC)**, **Visual Studio C++ Build Tools**.
@@ -259,9 +273,10 @@ cargo test
 
 Don't take *"it's virus-free"* on faith. Every SoloDPI release is independently and cryptographically verifiable (full guide in [`SECURITY.md`](SECURITY.md)):
 
-- **GitHub Actions + Sigstore Build Provenance:** Official releases (`SoloDPI-Setup.exe`, portable ZIP, and `SoloDPI.exe`) are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and cryptographically attested with Sigstore. Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
+- **GitHub Actions + Sigstore Build Provenance & CycloneDX SBOM:** Official releases (`Setup.exe`, `x64.msi`, portable `.zip`, and `SoloDPI.exe`) are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and attested with both **Sigstore Build Provenance** and a **CycloneDX 1.5 SBOM** (`SoloDPI-v0.5.0-sbom.cdx.json`). Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
   ```powershell
-  gh attestation verify SoloDPI-v0.4.0-Setup.exe --repo barkns/SoloDPI
+  gh attestation verify SoloDPI-v0.5.0-x64.msi --repo barkns/SoloDPI
+  gh attestation verify SoloDPI-v0.5.0-Setup.exe --repo barkns/SoloDPI
   ```
 - **SHA-256 Checksums (`SHA256SUMS.txt`):** Published alongside every release so you can verify file integrity via `Get-FileHash`.
 - **Official Digitally Signed `WinDivert64.sys`:** Downloaded directly from [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) with SHA-256 verification and valid kernel signature (`Get-AuthenticodeSignature WinDivert64.sys`). You can also drop in your own copy from `reqrypt.org`.

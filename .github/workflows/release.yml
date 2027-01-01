@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and attest (e.g. v0.4.0)"
+        description: "Release tag to build and attest (e.g. v0.5.0)"
         required: true
         type: string
 
@@ -67,7 +67,7 @@ jobs:
           RUSTFLAGS: "--remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=C:\\Users\\runneradmin=/build"
         run: cargo build --release --locked
 
-      - name: Build single-EXE Windows Setup installer (Inno Setup)
+      - name: Build single-EXE Setup installer (Inno Setup 6)
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.ver }}"
@@ -83,17 +83,41 @@ jobs:
           & $iscc "/DAppVersion=$ver" '/DDistDir=..\dist' "installer\SoloDPI.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
-      - name: Package portable ZIP & SHA256SUMS.txt
+      - name: Build native Microsoft MSI installer (WiX Toolset)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.ver }}"
+          dotnet tool install --global wix
+          if ($LASTEXITCODE -ne 0) { throw "dotnet tool install wix failed ($LASTEXITCODE)" }
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          $wixVer = ((wix --version) -split '\+')[0].Trim()
+          Write-Host "Using WiX Toolset $wixVer"
+          wix extension add --global "WixToolset.UI.wixext/$wixVer"
+          if ($LASTEXITCODE -ne 0) { throw "wix extension add failed ($LASTEXITCODE)" }
+          wix build -arch x64 -ext WixToolset.UI.wixext `
+            -d "AppVersion=$ver" `
+            -d "DistDir=dist" `
+            -d "RepoDir=." `
+            -d "InstallerDir=installer" `
+            -o "dist\SoloDPI-v$ver-x64.msi" `
+            "installer\SoloDPI.wxs"
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
+
+      - name: Package portable ZIP, CycloneDX SBOM & SHA256SUMS.txt
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           $ver = "${{ steps.meta.outputs.ver }}"
           $setupName = "SoloDPI-v$ver-Setup.exe"
-          $zipName = "SoloDPI-$tag-portable-win64.zip"
+          $msiName   = "SoloDPI-v$ver-x64.msi"
+          $zipName   = "SoloDPI-$tag-portable-win64.zip"
+          $sbomName  = "SoloDPI-v$ver-sbom.cdx.json"
+
           Compress-Archive -Path "dist\SoloDPI.exe","dist\WinDivert.dll","dist\WinDivert64.sys","dist\LICENSE" -DestinationPath "dist\$zipName" -Force
+          .\installer\generate_sbom.ps1 -Version $ver -OutFile "dist\$sbomName"
 
           $lines = @()
-          foreach ($f in @($setupName,$zipName,"SoloDPI.exe","WinDivert.dll","WinDivert64.sys")) {
+          foreach ($f in @($setupName,$msiName,$zipName,$sbomName,"SoloDPI.exe","WinDivert.dll","WinDivert64.sys")) {
             $h = (Get-FileHash "dist\$f" -Algorithm SHA256).Hash
             $lines += "$h  $f"
           }
@@ -105,22 +129,35 @@ jobs:
         with:
           subject-path: |
             dist/SoloDPI-v${{ steps.meta.outputs.ver }}-Setup.exe
+            dist/SoloDPI-v${{ steps.meta.outputs.ver }}-x64.msi
             dist/SoloDPI-${{ steps.meta.outputs.tag }}-portable-win64.zip
             dist/SoloDPI.exe
+
+      - name: Generate Sigstore CycloneDX SBOM Attestation
+        uses: actions/attest-sbom@v3
+        with:
+          subject-path: |
+            dist/SoloDPI-v${{ steps.meta.outputs.ver }}-Setup.exe
+            dist/SoloDPI-v${{ steps.meta.outputs.ver }}-x64.msi
+            dist/SoloDPI-${{ steps.meta.outputs.tag }}-portable-win64.zip
+            dist/SoloDPI.exe
+          sbom-path: dist/SoloDPI-v${{ steps.meta.outputs.ver }}-sbom.cdx.json
 
       - name: Upload verified assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $ver = "${{ steps.meta.outputs.ver }}"
+          $tag   = "${{ steps.meta.outputs.tag }}"
+          $ver   = "${{ steps.meta.outputs.ver }}"
           $setup = "dist\SoloDPI-v$ver-Setup.exe"
-          $zip = "dist\SoloDPI-$tag-portable-win64.zip"
-          $sums = "dist\SHA256SUMS.txt"
+          $msi   = "dist\SoloDPI-v$ver-x64.msi"
+          $zip   = "dist\SoloDPI-$tag-portable-win64.zip"
+          $sbom  = "dist\SoloDPI-v$ver-sbom.cdx.json"
+          $sums  = "dist\SHA256SUMS.txt"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $setup $zip $sums --clobber
+            gh release upload $tag $setup $msi $zip $sbom $sums --clobber
           } else {
-            gh release create $tag $setup $zip $sums --title "SoloDPI $tag" --generate-notes
+            gh release create $tag $setup $msi $zip $sbom $sums --title "SoloDPI $tag" --generate-notes
           }

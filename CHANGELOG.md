@@ -1,5 +1,21 @@
 # Changelog
 
+## [v0.5.0] — 2027-01-01
+
+### 🇹🇷 Yama Notları
+- **Yerel Microsoft `.msi` Kurulum Paketi (`SoloDPI-v0.5.0-x64.msi`):** Antivirüs yanlış pozitif (false positive) oranı en düşük Windows paketleme biçimi olan yerel Microsoft Windows Installer (WiX Toolset) paketi eklendi. Kurumsal ve sessiz kurulumu (`msiexec /i SoloDPI-v0.5.0-x64.msi /qn`) destekler.
+- **Kriptografik CycloneDX 1.5 SBOM + Sigstore SBOM Kanıtı (`SoloDPI-v0.5.0-sbom.cdx.json`):** Her sürüm artık tüm bağımlılıkları (`windows-sys`, `serde`, `serde_json` + resmi `WinDivert 2.2.2`) içeren CycloneDX 1.5 yazılım malzeme listesi ve `actions/attest-sbom@v3` kriptografik mührüyle yayınlanır.
+- **Scoop Paketi & WinGet Hazırlığı:** Tek komutla kurulum için resmi Scoop manifesti (`scoop/solodpi.json`) ve `microsoft/winget-pkgs` gönderimi için `winget/submit-winget.ps1` eklendi.
+- **Geliştirilmiş Kurulu Mod Algılaması:** `src/config.rs` artık Inno Setup (`unins000.exe`), WiX MSI (`.installed`) veya `Program Files` altındaki kurulumları otomatik algılayarak kullanıcı ayarlarını `%APPDATA%\SoloDPI` altında korur.
+
+### 🇬🇧 Patch Notes
+- **Native Microsoft `.msi` Installer (`SoloDPI-v0.5.0-x64.msi`):** Added a native WiX Toolset Windows Installer package for the lowest antivirus false-positive rate and silent enterprise deployment (`msiexec /i SoloDPI-v0.5.0-x64.msi /qn`).
+- **CycloneDX 1.5 SBOM + Sigstore SBOM Attestation (`SoloDPI-v0.5.0-sbom.cdx.json`):** Every release now publishes a full CycloneDX 1.5 Software Bill of Materials cryptographically bound to `.msi`, `Setup.exe`, portable `.zip`, and `SoloDPI.exe` via `actions/attest-sbom@v3`.
+- **Scoop Support & WinGet Submission Helper:** Added a day-1 Scoop manifest (`scoop/solodpi.json`) with `checkver`/`autoupdate` and `winget/submit-winget.ps1` for `microsoft/winget-pkgs`.
+- **Enhanced Installed-Mode Detection:** `src/config.rs` now detects Inno Setup (`unins000.exe`), WiX MSI (`.installed`), and `Program Files` paths to keep settings in `%APPDATA%\SoloDPI` across upgrades while preserving portable mode for ZIP and Scoop installs.
+
+---
+
 ## [v0.4.0] — 2027-01-01
 
 ### 🇹🇷 Yama Notları

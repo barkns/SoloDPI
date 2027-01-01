@@ -1,0 +1,39 @@
+{
+    "version": "0.5.0",
+    "description": "Per-application DPI bypass utility for Windows built in native Rust and WinDivert 2.2 (0.0% idle CPU, ~1.9 MB tray RAM)",
+    "homepage": "https://github.com/barkns/SoloDPI",
+    "license": "MIT",
+    "notes": [
+        "SoloDPI requires Administrator privileges to load the official WinDivert 2.2 kernel driver.",
+        "If an older GoodbyeDPI Windows service is installed, remove it first with service_remove.cmd."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/barkns/SoloDPI/releases/download/v0.5.0/SoloDPI-v0.5.0-portable-win64.zip",
+            "hash": "PENDING_V0_5_0_RELEASE_SHA256"
+        }
+    },
+    "bin": "SoloDPI.exe",
+    "shortcuts": [
+        [
+            "SoloDPI.exe",
+            "SoloDPI"
+        ]
+    ],
+    "persist": [
+        "solodpi.config.json",
+        "logs"
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/barkns/SoloDPI/releases/download/v$version/SoloDPI-v$version-portable-win64.zip"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS.txt",
+            "regex": "$sha256\\s+$basename"
+        }
+    }
+}

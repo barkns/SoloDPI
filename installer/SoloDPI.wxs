@@ -1,0 +1,75 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="SoloDPI"
+           Manufacturer="Barkin Aslan"
+           Version="$(var.AppVersion).0"
+           UpgradeCode="B2E94F17-6C10-4D88-9A41-3E7B5D20C6F1"
+           Scope="perMachine"
+           InstallerVersion="500"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="SoloDPI.exe" SourceFile="$(var.RepoDir)\assets\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="SoloDPI.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/barkns/SoloDPI" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/barkns/SoloDPI/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SoloDPI" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="SoloDPI" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="MainFeature" Title="SoloDPI" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.InstallerDir)\License.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.InstallerDir)\msi_banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.InstallerDir)\msi_dialog.bmp" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="MainExe" Guid="91A2B3C4-1001-4E55-8F10-445566778801">
+        <File Id="SoloDPIExe" Source="$(var.DistDir)\SoloDPI.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut"
+                    Directory="ApplicationProgramsFolder"
+                    Name="SoloDPI"
+                    Description="Per-Application DPI Bypass Utility"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="SoloDPI.exe"
+                    Advertise="yes" />
+          <Shortcut Id="DesktopShortcut"
+                    Directory="DesktopFolder"
+                    Name="SoloDPI"
+                    Description="Per-Application DPI Bypass Utility"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="SoloDPI.exe"
+                    Advertise="yes" />
+        </File>
+      </Component>
+      <Component Id="WinDivertDll" Guid="91A2B3C4-1002-4E55-8F10-445566778802">
+        <File Id="WinDivertDllFile" Source="$(var.DistDir)\WinDivert.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="WinDivertSys" Guid="91A2B3C4-1003-4E55-8F10-445566778803">
+        <File Id="WinDivertSysFile" Source="$(var.DistDir)\WinDivert64.sys" KeyPath="yes" />
+      </Component>
+      <Component Id="LicenseFile" Guid="91A2B3C4-1004-4E55-8F10-445566778804">
+        <File Id="LicenseTxt" Source="$(var.RepoDir)\LICENSE" KeyPath="yes" />
+      </Component>
+      <Component Id="InstalledMarker" Guid="91A2B3C4-1005-4E55-8F10-445566778805">
+        <File Id="InstalledFlag" Source="$(var.InstallerDir)\installed.marker" Name=".installed" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

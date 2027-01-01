@@ -105,20 +105,48 @@ impl Default for AppConfig {
 }
 
 /// Returns the active data directory for config and logs.
-/// Installed copies (detected by Inno Setup's `unins000.exe` next to `SoloDPI.exe`)
-/// store user data under `%APPDATA%\SoloDPI` so upgrades never wipe preferences;
+/// Installed copies (Inno Setup `unins000.exe`, MSI `.installed` marker, or residing under
+/// `Program Files`) store user data in `%APPDATA%\SoloDPI` so upgrades keep preferences;
 /// portable copies keep everything alongside `SoloDPI.exe`.
 pub fn app_data_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        return resolve_data_dir(dir, std::env::var("APPDATA").ok().as_deref());
+        return resolve_data_dir(
+            dir,
+            std::env::var("APPDATA").ok().as_deref(),
+            std::env::var("ProgramFiles").ok().as_deref(),
+            std::env::var("ProgramFiles(x86)").ok().as_deref(),
+        );
     }
     PathBuf::from(".")
 }
 
-fn resolve_data_dir(exe_dir: &std::path::Path, appdata_env: Option<&str>) -> PathBuf {
-    if exe_dir.join("unins000.exe").exists()
+fn is_under_dir(path: &std::path::Path, base: Option<&str>) -> bool {
+    let Some(base) = base.filter(|s| !s.trim().is_empty()) else {
+        return false;
+    };
+    let p = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    let b = base
+        .trim()
+        .trim_end_matches('\\')
+        .replace('/', "\\")
+        .to_lowercase();
+    p == b || p.starts_with(&format!("{b}\\"))
+}
+
+fn resolve_data_dir(
+    exe_dir: &std::path::Path,
+    appdata_env: Option<&str>,
+    pf64_env: Option<&str>,
+    pf32_env: Option<&str>,
+) -> PathBuf {
+    let is_installed = exe_dir.join("unins000.exe").exists()
+        || exe_dir.join(".installed").exists()
+        || is_under_dir(exe_dir, pf64_env)
+        || is_under_dir(exe_dir, pf32_env);
+
+    if is_installed
         && let Some(appdata) = appdata_env
         && !appdata.trim().is_empty()
     {
@@ -161,18 +189,43 @@ mod tests {
 
     #[test]
     fn data_dir_switches_between_portable_and_installed() {
-        let base = std::env::temp_dir().join("solodpi_test_datadir");
+        let base = std::env::temp_dir().join("solodpi_test_datadir_v5");
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-
-        // Portable mode: no unins000.exe -> stays in exe directory
-        assert_eq!(resolve_data_dir(&base, Some(r"C:\FakeAppData")), base);
-
-        // Installed mode: unins000.exe present -> uses %APPDATA%\SoloDPI
         let fake_appdata = base.join("roaming");
+        let appdata_str = fake_appdata.display().to_string();
+
+        // 1. Portable mode: no markers and not inside Program Files
+        assert_eq!(
+            resolve_data_dir(&base, Some(&appdata_str), Some(r"C:\Program Files"), None),
+            base
+        );
+
+        // 2. Program Files auto-detection (even without marker)
+        assert_eq!(
+            resolve_data_dir(
+                std::path::Path::new(r"C:\Program Files\SoloDPI"),
+                Some(&appdata_str),
+                Some(r"C:\Program Files"),
+                None
+            ),
+            fake_appdata.join("SoloDPI")
+        );
+
+        // 3. MSI installed mode (.installed marker on custom drive)
+        std::fs::write(base.join(".installed"), b"").unwrap();
+        assert_eq!(
+            resolve_data_dir(&base, Some(&appdata_str), Some(r"C:\Program Files"), None),
+            fake_appdata.join("SoloDPI")
+        );
+        let _ = std::fs::remove_file(base.join(".installed"));
+
+        // 4. Inno Setup installed mode (unins000.exe on custom drive)
         std::fs::write(base.join("unins000.exe"), b"").unwrap();
-        let got = resolve_data_dir(&base, Some(&fake_appdata.display().to_string()));
-        assert_eq!(got, fake_appdata.join("SoloDPI"));
+        assert_eq!(
+            resolve_data_dir(&base, Some(&appdata_str), Some(r"C:\Program Files"), None),
+            fake_appdata.join("SoloDPI")
+        );
 
         let _ = std::fs::remove_dir_all(&base);
     }

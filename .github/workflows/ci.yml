@@ -48,10 +48,13 @@ jobs:
           RUSTFLAGS: "--remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=C:\\Users\\runneradmin=/build"
         run: cargo build --release --locked
 
-      - name: Install Inno Setup & verify Setup installer builds
+      - name: Verify Inno Setup (.exe), WiX (.msi) & CycloneDX SBOM builds
         shell: pwsh
         run: |
+          $ver = (Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           Copy-Item -Force "target\release\SoloDPI.exe" "dist\SoloDPI.exe"
+
+          # 1. Inno Setup 6 single-EXE installer
           choco install innosetup --yes --no-progress
           $iscc = @(
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -59,6 +62,31 @@ jobs:
             (Get-Command iscc -ErrorAction SilentlyContinue).Source
           ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
           if (-not $iscc) { throw "ISCC.exe not found after Inno Setup install" }
-          & $iscc /DAppVersion=0.4.0 /DDistDir="..\dist" "installer\SoloDPI.iss"
+          & $iscc "/DAppVersion=$ver" '/DDistDir=..\dist' "installer\SoloDPI.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
-          Get-Item "dist\SoloDPI.exe","dist\SoloDPI-v0.4.0-Setup.exe" | Select-Object Name,Length
+
+          # 2. WiX Toolset native Microsoft .msi installer
+          dotnet tool install --global wix
+          if ($LASTEXITCODE -ne 0) { throw "dotnet tool install wix failed ($LASTEXITCODE)" }
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          $wixVer = ((wix --version) -split '\+')[0].Trim()
+          Write-Host "Using WiX Toolset $wixVer"
+          wix extension add --global "WixToolset.UI.wixext/$wixVer"
+          if ($LASTEXITCODE -ne 0) { throw "wix extension add failed ($LASTEXITCODE)" }
+          wix build -arch x64 -ext WixToolset.UI.wixext `
+            -d "AppVersion=$ver" `
+            -d "DistDir=dist" `
+            -d "RepoDir=." `
+            -d "InstallerDir=installer" `
+            -o "dist\SoloDPI-v$ver-x64.msi" `
+            "installer\SoloDPI.wxs"
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed ($LASTEXITCODE)" }
+
+          # 3. CycloneDX 1.5 JSON SBOM
+          .\installer\generate_sbom.ps1 -Version $ver -OutFile "dist\SoloDPI-v$ver-sbom.cdx.json"
+          $parsed = Get-Content "dist\SoloDPI-v$ver-sbom.cdx.json" -Raw | ConvertFrom-Json
+          if ($parsed.bomFormat -ne "CycloneDX" -or $parsed.components.Count -lt 10) {
+            throw "Generated SBOM validation failed"
+          }
+
+          Get-Item "dist\SoloDPI.exe","dist\SoloDPI-v$ver-Setup.exe","dist\SoloDPI-v$ver-x64.msi","dist\SoloDPI-v$ver-sbom.cdx.json" | Select-Object Name,Length
