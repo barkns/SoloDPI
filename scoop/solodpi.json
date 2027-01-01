@@ -10,7 +10,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/barkns/SoloDPI/releases/download/v0.5.0/SoloDPI-v0.5.0-portable-win64.zip",
-            "hash": "PENDING_V0_5_0_RELEASE_SHA256"
+            "hash": "2ba8f298411fbfde663b76a278ab081eedac50dfa6a47ff600d616d14304a39e"
         }
     },
     "bin": "SoloDPI.exe",
