@@ -16,7 +16,6 @@
     <Property Id="ARPPRODUCTICON" Value="SoloDPI.exe" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/barkns/SoloDPI" />
     <Property Id="ARPHELPLINK" Value="https://github.com/barkns/SoloDPI/issues" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="SoloDPI" />
