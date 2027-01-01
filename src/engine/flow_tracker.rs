@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, RwLock};
 
@@ -14,6 +14,7 @@ use windows_sys::Win32::System::Threading::{
 
 pub const PROTO_TCP: u8 = 6;
 pub const PROTO_UDP: u8 = 17;
+pub const MAX_TRACKED_PULSE_SLOTS: usize = 64;
 
 /// Packed socket key: [proto:8][local_port:16][remote_port:16].
 #[inline]
@@ -21,63 +22,76 @@ pub fn flow_key(proto: u8, local_port: u16, remote_port: u16) -> u64 {
     ((proto as u64) << 32) | ((local_port as u64) << 16) | (remote_port as u64)
 }
 
+/// Zero-allocation result returned on the packet hot path.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum FlowMatch {
+    Global,
+    Test,
+    App(u16),
+}
+
 #[derive(Clone, Debug)]
+struct TargetEntry {
+    exact_path: String,
+    exe_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct TargetFilter {
-    /// Lowercase full executable paths
-    pub exact_paths: HashSet<String>,
-    /// Lowercase executable file names (e.g., "discord.exe") as update-resilient fallback
-    pub exe_names: HashSet<String>,
+    entries: Vec<TargetEntry>,
 }
 
 impl TargetFilter {
     pub fn empty() -> Self {
         Self {
-            exact_paths: HashSet::new(),
-            exe_names: HashSet::new(),
+            entries: Vec::new(),
         }
     }
 
     pub fn from_paths(paths: &[String]) -> Self {
-        let mut exact_paths = HashSet::with_capacity(paths.len());
-        let mut exe_names = HashSet::with_capacity(paths.len());
+        let mut entries = Vec::with_capacity(paths.len());
         for p in paths {
             let norm = normalize_path(p);
-            if !norm.is_empty() {
-                if let Some(name) = extract_exe_name(&norm) {
-                    exe_names.insert(name.to_string());
-                }
-                exact_paths.insert(norm);
+            if !norm.is_empty() && !entries.iter().any(|e: &TargetEntry| e.exact_path == norm) {
+                let exe_name = extract_exe_name(&norm).map(|s| s.to_string());
+                entries.push(TargetEntry {
+                    exact_path: norm,
+                    exe_name,
+                });
             }
         }
-        Self {
-            exact_paths,
-            exe_names,
-        }
+        Self { entries }
     }
 
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.exact_paths.is_empty() && self.exe_names.is_empty()
+        self.entries.is_empty()
     }
 
+    /// Returns the compact target slot index (`0..MAX_TRACKED_PULSE_SLOTS`) when `lower_path` matches.
     #[inline]
-    pub fn matches_path(&self, lower_path: &str) -> bool {
-        if self.exact_paths.contains(lower_path) {
-            return true;
+    pub fn match_index(&self, lower_path: &str) -> Option<u16> {
+        let name = extract_exe_name(lower_path);
+        for (i, entry) in self.entries.iter().enumerate() {
+            if entry.exact_path == lower_path {
+                return Some((i.min(MAX_TRACKED_PULSE_SLOTS - 1)) as u16);
+            }
+            if let (Some(n), Some(en)) = (name, entry.exe_name.as_deref())
+                && n == en
+            {
+                return Some((i.min(MAX_TRACKED_PULSE_SLOTS - 1)) as u16);
+            }
         }
-        if let Some(name) = extract_exe_name(lower_path) {
-            return self.exe_names.contains(name);
-        }
-        false
+        None
     }
 }
 
 struct TrackerInner {
     targets: TargetFilter,
-    /// flow_key -> pid
+    /// flow_key -> pid (scoped to outbound port 443/80/QUIC flows)
     flows: HashMap<u64, u32>,
-    /// pid -> (lower_exe_path, cached_is_target)
-    pid_cache: HashMap<u32, (String, bool)>,
+    /// pid -> Option<target_slot_idx> (ZERO heap Strings cached!)
+    pid_cache: HashMap<u32, Option<u16>>,
 }
 
 #[derive(Clone)]
@@ -95,8 +109,8 @@ impl FlowTracker {
             test_local_port: Arc::new(AtomicU16::new(0)),
             inner: Arc::new(RwLock::new(TrackerInner {
                 targets: TargetFilter::empty(),
-                flows: HashMap::with_capacity(1024),
-                pid_cache: HashMap::with_capacity(256),
+                flows: HashMap::new(),
+                pid_cache: HashMap::new(),
             })),
         }
     }
@@ -114,17 +128,32 @@ impl FlowTracker {
         self.global_mode.load(Ordering::Acquire)
     }
 
-    /// Updates target applications and immediately re-evaluates cached PIDs + active sockets.
+    /// Updates target applications and clears cached PID verdicts so they re-evaluate lazily.
     pub fn set_targets(&self, paths: &[String]) {
         let new_filter = TargetFilter::from_paths(paths);
+        let has_any = !new_filter.is_empty();
         if let Ok(mut guard) = self.inner.write() {
             guard.targets = new_filter;
-            let targets_clone = guard.targets.clone();
-            for (path, is_target) in guard.pid_cache.values_mut() {
-                *is_target = targets_clone.matches_path(path);
+            guard.pid_cache.clear();
+            if !has_any {
+                guard.flows.clear();
+                guard.flows.shrink_to_fit();
+                guard.pid_cache.shrink_to_fit();
             }
         }
-        self.seed_from_system_tables(true);
+        if has_any && !self.is_global_mode() {
+            self.seed_from_system_tables();
+        }
+    }
+
+    /// Releases runtime flow/PID caches when DPI stops or runs in Global mode.
+    pub fn clear_runtime_caches(&self) {
+        if let Ok(mut guard) = self.inner.write() {
+            guard.flows.clear();
+            guard.flows.shrink_to_fit();
+            guard.pid_cache.clear();
+            guard.pid_cache.shrink_to_fit();
+        }
     }
 
     pub fn has_targets(&self) -> bool {
@@ -137,6 +166,13 @@ impl FlowTracker {
             .unwrap_or(false)
     }
 
+    pub fn target_index_for(&self, lower_path: &str) -> Option<u16> {
+        self.inner
+            .read()
+            .ok()
+            .and_then(|g| g.targets.match_index(lower_path))
+    }
+
     /// Called by the WINDIVERT_LAYER_FLOW background thread on FLOW_ESTABLISHED.
     pub fn on_flow_established(&self, proto: u8, local_port: u16, remote_port: u16, pid: u32) {
         if pid == 0 || local_port == 0 {
@@ -145,7 +181,6 @@ impl FlowTracker {
         let key = flow_key(proto, local_port, remote_port);
         let wildcard_key = flow_key(proto, local_port, 0);
 
-        // Pre-resolve PID path outside write lock if unknown
         let needs_resolve = self
             .inner
             .read()
@@ -158,19 +193,21 @@ impl FlowTracker {
         };
 
         if let Ok(mut guard) = self.inner.write() {
-            if guard.flows.len() > 16_384 {
+            if guard.flows.len() > 4096 {
                 guard.flows.clear();
             }
             guard.flows.insert(key, pid);
             if proto == PROTO_UDP {
                 guard.flows.insert(wildcard_key, pid);
             }
-            if let Some(path) = resolved_path {
-                let is_target = guard.targets.matches_path(&path);
-                if guard.pid_cache.len() > 4096 {
+            if needs_resolve {
+                let verdict = resolved_path
+                    .as_deref()
+                    .and_then(|p| guard.targets.match_index(p));
+                if guard.pid_cache.len() > 1024 {
                     guard.pid_cache.clear();
                 }
-                guard.pid_cache.insert(pid, (path, is_target));
+                guard.pid_cache.insert(pid, verdict);
             }
         }
     }
@@ -184,23 +221,21 @@ impl FlowTracker {
     }
 
     /// Hot-path check used by WINDIVERT_LAYER_NETWORK for every intercepted outbound handshake.
-    /// Returns `Some(matched_exe_key)` if targeted (or `"__global__"` in Global mode),
-    /// allowing both strict per-app routing and real per-app live traffic pulse tracking.
-    pub fn match_target_flow(&self, proto: u8, local_port: u16, remote_port: u16) -> Option<String> {
+    /// Zero heap allocations on cache hit.
+    pub fn match_target_flow(&self, proto: u8, local_port: u16, remote_port: u16) -> Option<FlowMatch> {
         if self.is_global_mode() {
-            return Some("__global__".to_string());
+            return Some(FlowMatch::Global);
         }
         if proto == PROTO_TCP && remote_port == 443 {
             let tp = self.test_local_port.load(Ordering::Acquire);
             if tp != 0 && tp == local_port {
-                return Some("__test__".to_string());
+                return Some(FlowMatch::Test);
             }
         }
         let exact = flow_key(proto, local_port, remote_port);
         let wildcard = flow_key(proto, local_port, 0);
 
-        // Fast read-lock path
-        let lookup = {
+        let lookup_pid = {
             let guard = match self.inner.read() {
                 Ok(g) => g,
                 Err(_) => return None,
@@ -215,8 +250,8 @@ impl FlowTracker {
                     None
                 }
             }) {
-                if let Some((path, is_target)) = guard.pid_cache.get(&pid) {
-                    return if *is_target { Some(path.clone()) } else { None };
+                if let Some(&verdict) = guard.pid_cache.get(&pid) {
+                    return verdict.map(FlowMatch::App);
                 }
                 Some(pid)
             } else {
@@ -224,11 +259,11 @@ impl FlowTracker {
             }
         };
 
-        if let Some(pid) = lookup {
-            return self.resolve_and_cache_pid(pid);
+        if let Some(pid) = lookup_pid {
+            return self.resolve_and_cache_pid(pid).map(FlowMatch::App);
         }
 
-        // Cache miss: refresh the matching protocol table immediately.
+        // Cache miss: refresh only the matching protocol's active sockets for port 443/80.
         if proto == PROTO_TCP {
             self.refresh_tcp_tables();
         } else {
@@ -254,7 +289,7 @@ impl FlowTracker {
         };
 
         if let Some(pid) = retry_pid {
-            return self.resolve_and_cache_pid(pid);
+            return self.resolve_and_cache_pid(pid).map(FlowMatch::App);
         }
         None
     }
@@ -266,23 +301,22 @@ impl FlowTracker {
             .is_some()
     }
 
-    fn resolve_and_cache_pid(&self, pid: u32) -> Option<String> {
-        let path = query_process_image_lower(pid).unwrap_or_default();
+    fn resolve_and_cache_pid(&self, pid: u32) -> Option<u16> {
+        let path = query_process_image_lower(pid);
         if let Ok(mut guard) = self.inner.write() {
-            let is_target = !path.is_empty() && guard.targets.matches_path(&path);
-            if guard.pid_cache.len() > 4096 {
+            let verdict = path.as_deref().and_then(|p| guard.targets.match_index(p));
+            if guard.pid_cache.len() > 1024 {
                 guard.pid_cache.clear();
             }
-            let matched = if is_target { Some(path.clone()) } else { None };
-            guard.pid_cache.insert(pid, (path, is_target));
-            return matched;
+            guard.pid_cache.insert(pid, verdict);
+            return verdict;
         }
         None
     }
 
-    /// Snapshots Windows active IPv4/IPv6 TCP and UDP tables with owning PIDs.
-    pub fn seed_from_system_tables(&self, _force: bool) {
-        let mut entries: Vec<(u64, u32)> = Vec::with_capacity(256);
+    /// Snapshots Windows active IPv4/IPv6 TCP (443/80) and UDP tables with owning PIDs.
+    pub fn seed_from_system_tables(&self) {
+        let mut entries: Vec<(u64, u32)> = Vec::with_capacity(64);
         collect_tcp_v4(&mut entries);
         collect_tcp_v6(&mut entries);
         collect_udp_v4(&mut entries);
@@ -291,14 +325,14 @@ impl FlowTracker {
     }
 
     fn refresh_tcp_tables(&self) {
-        let mut entries: Vec<(u64, u32)> = Vec::with_capacity(192);
+        let mut entries: Vec<(u64, u32)> = Vec::with_capacity(64);
         collect_tcp_v4(&mut entries);
         collect_tcp_v6(&mut entries);
         self.merge_table_entries(entries);
     }
 
     fn refresh_udp_tables(&self) {
-        let mut entries: Vec<(u64, u32)> = Vec::with_capacity(128);
+        let mut entries: Vec<(u64, u32)> = Vec::with_capacity(48);
         collect_udp_v4(&mut entries);
         collect_udp_v6(&mut entries);
         self.merge_table_entries(entries);
@@ -306,7 +340,7 @@ impl FlowTracker {
 
     fn merge_table_entries(&self, entries: Vec<(u64, u32)>) {
         if let Ok(mut guard) = self.inner.write() {
-            if guard.flows.len() > 16_384 {
+            if guard.flows.len() > 4096 {
                 guard.flows.clear();
             }
             for (k, pid) in entries {
@@ -365,7 +399,7 @@ fn collect_tcp_v4(out: &mut Vec<(u64, u32)>) {
         if size == 0 {
             return;
         }
-        let mut buf = vec![0u8; size as usize + 1024];
+        let mut buf = vec![0u8; size as usize + 512];
         let mut buf_size = buf.len() as u32;
         if GetExtendedTcpTable(
             buf.as_mut_ptr() as *mut _,
@@ -382,7 +416,10 @@ fn collect_tcp_v4(out: &mut Vec<(u64, u32)>) {
             for row in rows {
                 let local_port = u16::from_be(row.dwLocalPort as u16);
                 let remote_port = u16::from_be(row.dwRemotePort as u16);
-                if local_port != 0 && remote_port != 0 && row.dwOwningPid != 0 {
+                if local_port != 0
+                    && (remote_port == 443 || remote_port == 80)
+                    && row.dwOwningPid != 0
+                {
                     out.push((
                         flow_key(PROTO_TCP, local_port, remote_port),
                         row.dwOwningPid,
@@ -407,7 +444,7 @@ fn collect_tcp_v6(out: &mut Vec<(u64, u32)>) {
         if size == 0 {
             return;
         }
-        let mut buf = vec![0u8; size as usize + 1024];
+        let mut buf = vec![0u8; size as usize + 512];
         let mut buf_size = buf.len() as u32;
         if GetExtendedTcpTable(
             buf.as_mut_ptr() as *mut _,
@@ -424,7 +461,10 @@ fn collect_tcp_v6(out: &mut Vec<(u64, u32)>) {
             for row in rows {
                 let local_port = u16::from_be(row.dwLocalPort as u16);
                 let remote_port = u16::from_be(row.dwRemotePort as u16);
-                if local_port != 0 && remote_port != 0 && row.dwOwningPid != 0 {
+                if local_port != 0
+                    && (remote_port == 443 || remote_port == 80)
+                    && row.dwOwningPid != 0
+                {
                     out.push((
                         flow_key(PROTO_TCP, local_port, remote_port),
                         row.dwOwningPid,
@@ -449,7 +489,7 @@ fn collect_udp_v4(out: &mut Vec<(u64, u32)>) {
         if size == 0 {
             return;
         }
-        let mut buf = vec![0u8; size as usize + 1024];
+        let mut buf = vec![0u8; size as usize + 512];
         let mut buf_size = buf.len() as u32;
         if GetExtendedUdpTable(
             buf.as_mut_ptr() as *mut _,
@@ -487,7 +527,7 @@ fn collect_udp_v6(out: &mut Vec<(u64, u32)>) {
         if size == 0 {
             return;
         }
-        let mut buf = vec![0u8; size as usize + 1024];
+        let mut buf = vec![0u8; size as usize + 512];
         let mut buf_size = buf.len() as u32;
         if GetExtendedUdpTable(
             buf.as_mut_ptr() as *mut _,

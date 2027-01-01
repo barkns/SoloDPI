@@ -14,7 +14,7 @@
   <a href="https://github.com/barkns/SoloDPI/stargazers"><img src="https://img.shields.io/github/stars/barkns/SoloDPI?style=flat-square&label=Stars&labelColor=1a1a1a&color=111111" alt="GitHub Stars"></a>
   <a href="https://github.com/barkns/SoloDPI/attestations"><img src="https://img.shields.io/badge/provenance-Sigstore%20Attested-111111?style=flat-square&labelColor=1a1a1a" alt="Sigstore Build Provenance"></a>
   <img src="https://img.shields.io/badge/idle%20CPU-0.0%25-111111?style=flat-square&labelColor=1a1a1a" alt="0.0% Idle CPU">
-  <img src="https://img.shields.io/badge/tray%20RAM-~1.9%20MB-111111?style=flat-square&labelColor=1a1a1a" alt="1.9 MB Tray RAM">
+  <img src="https://img.shields.io/badge/idle%20RAM-~0.1%E2%80%930.3%20MB-111111?style=flat-square&labelColor=1a1a1a" alt="0.1-0.3 MB Idle RAM">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=1a1a1a" alt="MIT License"></a>
 </p>
 
@@ -59,7 +59,7 @@ flowchart LR
 - **İstediğinde Tek Tıkla Tüm Sistem:** Tek bir anahtarla klasik GoodbyeDPI gibi tüm bilgisayarı komple DPI moduna alabilir, istediğin an kapatıp tekrar yalnızca seçili uygulamalara dönebilirsin.
 - **VPN Değildir — Ping ve Hız Kaybı Sıfırdır:** Trafiğin yabancı bir sunucudan dolaşmaz. Yalnızca engelli bağlantının ilk TLS/HTTP el sıkışma paketine müdahale edilir; bağlantı kurulduktan sonra şifreli uygulama verisinin **%0'ı** kullanıcı alanına çekilir.
 - **Tek Uygulamada Tüm Türkiye İSS Yöntemleri:** 7 farklı `.cmd` dosyası arasında gidip gelmeye, Windows servisi kurup kaldırmaya son. Türk Telekom, TurkNet, Kablonet, Millenicom ve Superonline Fiber için tüm yöntemler tek ekranda.
-- **Oyun Dostu Gerçek Optimizasyon:** Electron yok, WebView2 yok, OpenGL/Direct2D GPU sürücü şişkinliği yok. Saf Rust + Yerel Win32 ile yazıldı: tek `.exe` yalnızca **622 KB**, boştayken **%0.0 CPU**, sistem tepsisinde **~1.9 MB RAM**.
+- **Oyun Dostu Gerçek Optimizasyon:** Electron yok, WebView2 yok, OpenGL/Direct2D GPU sürücü şişkinliği yok, COM/Shell şişkinliği yok. Saf Rust + Yerel Win32 ile yazıldı: tek `.exe` yalnızca **631 KB**, boştayken **%0.0 CPU**, Görev Yöneticisi özel bellek kullanımında **~0.1–0.3 MB RAM** (klasik arayüzsüz `goodbyedpi.exe` kıvamında).
 
 ---
 
@@ -72,8 +72,8 @@ flowchart LR
 | **Tüm Türkiye İSS Profilleri** | 4 Motor / 7 Profil | Ayrı `.cmd` dosyaları | Değişken | — |
 | **Oyunlarda Ping Artışı** | **0 ms** | 0 ms (tüm sistemi etkiler) | 0 ms | +25–90 ms |
 | **Boşta CPU Kullanımı** | **`%0.0`** | `%0.0` | `%1–5` | `%1–3` |
-| **Bellek Kullanımı (RAM)** | **`~1.9–3.6 MB`** | `~5 MB` | `90–250 MB` | `80–200 MB` |
-| **Dosya Boyutu** | **`622 KB`** | `~150 KB` (Arayüzsüz) | `50–120 MB` | `100+ MB` |
+| **Bellek Kullanımı (RAM)** | **`~0.1–0.3 MB`** | `~0.2–1 MB` | `90–250 MB` | `80–200 MB` |
+| **Dosya Boyutu** | **`631 KB`** | `~150 KB` (Arayüzsüz) | `50–120 MB` | `100+ MB` |
 | **Modern 1460B Post-Quantum TLS (`ML-KEM`)** | **Tam Destek** | Eski filtrelerde kopabilir | Değişken | Evet |
 | **QUIC → TCP `<1 ms` Hızlı Geçiş** | **ICMP Port Unreachable** | Sessiz düşürme (1–4 sn bekler) | — | — |
 | **Kriptografik Derleme Kanıtı (Sigstore)** | **Evet** | Hayır | Hayır | Hayır |
@@ -108,7 +108,7 @@ flowchart LR
 - **Otomatik Bağlanma & Windows ile Sessiz Başlatma:** Seçtiğiniz uygulamaları `solodpi.config.json` içinde hatırlar; Windows Görev Zamanlayıcı (`/RL HIGHEST`) ile UAC veya pencere açmadan sağ altta sistem tepsisinde hazır başlar.
 - **DNS Yönlendirme & QUIC → TCP Hızlı Geçiş:** Hedef uygulama aktifken UDP:53 sorgularını Yandex DNS (`77.88.8.8:1253` / IPv6 `2a02:6b8::feed:0ff:1253`) üzerinden geçirir ve tarayıcılarda UDP:443 QUIC paketlerini anında **ICMP Port Unreachable** ile `<1 ms` içinde TCP/DPI'ya düşürür.
 - **Tek Tık `Test Et`:** Aktif DNS ayarınızla `discord.com:443` TLS `ServerHello` el sıkışmasını gerçekten test eder ve milisaniye gecikmesini gösterir.
-- **Sistem Tepsisi Yönetimi:** Pencereyi kapattığınızda uygulama sağ alt tepsiye iner ve RAM'i `~1.9 MB` seviyesine boşaltır. Tepsi ikonuna sağ tıklayarak pencereyi açmadan **Tüm Sistem Aç/Kapat**, **DPI'ı Durdur** ve **Uygulamayı Kapat** komutlarını anında çalıştırabilirsiniz.
+- **Sistem Tepsisi Yönetimi:** Pencereyi kapattığınızda uygulama sağ alt tepsiye iner, tüm zamanlayıcıları ve arayüz tamponlarını bırakarak belleği `~0.1 MB` seviyesine indirir. Tepsi ikonuna sağ tıklayarak pencereyi açmadan **Tüm Sistem Aç/Kapat**, **DPI'ı Durdur** ve **Uygulamayı Kapat** komutlarını anında çalıştırabilirsiniz.
 
 ---
 
@@ -118,9 +118,9 @@ flowchart LR
 
 | Paket | Kimler İçin? | Öne Çıkan Avantaj |
 |---|---|---|
-| **`SoloDPI-v0.5.0-Setup.exe`** *(Önerilen)* | Çoğu kullanıcı | Koyu temalı yerel kurulum sihirbazı (Türkçe / İngilizce), özel klasör seçimi, isteğe bağlı sessiz başlangıç ve `Ayarlar → Uygulamalar` ile temiz kaldırma. |
-| **`SoloDPI-v0.5.0-x64.msi`** | En düşük AV yanlış pozitif & kurumsal kullanım | Resmi Microsoft Windows Installer (WiX) paketi; sessiz kurulum (`msiexec /i SoloDPI-v0.5.0-x64.msi /qn`) destekler. |
-| **`SoloDPI-v0.5.0-portable-win64.zip`** | Kurulumsuz kullanım | Ayıkla ve çalıştır; ayarlar ve günlükler doğrudan klasör içinde kalır. |
+| **`SoloDPI-v0.6.0-Setup.exe`** *(Önerilen)* | Çoğu kullanıcı | Koyu temalı yerel kurulum sihirbazı (Türkçe / İngilizce), özel klasör seçimi, isteğe bağlı sessiz başlangıç ve `Ayarlar → Uygulamalar` ile temiz kaldırma. |
+| **`SoloDPI-v0.6.0-x64.msi`** | En düşük AV yanlış pozitif & kurumsal kullanım | Resmi Microsoft Windows Installer (WiX) paketi; sessiz kurulum (`msiexec /i SoloDPI-v0.6.0-x64.msi /qn`) destekler. |
+| **`SoloDPI-v0.6.0-portable-win64.zip`** | Kurulumsuz kullanım | Ayıkla ve çalıştır; ayarlar ve günlükler doğrudan klasör içinde kalır. |
 
 #### Scoop ile Tek Komutta Kurulum
 ```powershell
@@ -147,8 +147,8 @@ Derlenen çalıştırılabilir dosya `dist\SoloDPI.exe` konumuna üretilir. Yan�
 
 | Kanıt Katmanı | Nasıl Doğrularsınız? | Ne Kanıtlar? |
 |---|---|---|
-| **1. GitHub Sunucularında Derleme + Sigstore & SBOM Kanıtı** | `gh attestation verify SoloDPI-v0.5.0-Setup.exe --repo barkns/SoloDPI`<br>`gh attestation verify SoloDPI-v0.5.0-x64.msi --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | `.exe`, `.msi`, taşınabilir `.zip` ve CycloneDX 1.5 SBOM listesi şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında derlenip Sigstore ile kriptografik olarak mühürlenmiştir. |
-| **2. SHA-256 Bütünlük Dosyası & CycloneDX SBOM** | `Get-FileHash SoloDPI-v0.5.0-x64.msi -Algorithm SHA256` | İndirdiğiniz dosyanın `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu ve içindeki tüm kütüphanelerin `SoloDPI-v0.5.0-sbom.cdx.json` ile eşleştiğini doğrular. |
+| **1. GitHub Sunucularında Derleme + Sigstore & SBOM Kanıtı** | `gh attestation verify SoloDPI-v0.6.0-Setup.exe --repo barkns/SoloDPI`<br>`gh attestation verify SoloDPI-v0.6.0-x64.msi --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | `.exe`, `.msi`, taşınabilir `.zip` ve CycloneDX 1.5 SBOM listesi şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında derlenip Sigstore ile kriptografik olarak mühürlenmiştir. |
+| **2. SHA-256 Bütünlük Dosyası & CycloneDX SBOM** | `Get-FileHash SoloDPI-v0.6.0-x64.msi -Algorithm SHA256` | İndirdiğiniz dosyanın `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu ve içindeki tüm kütüphanelerin `SoloDPI-v0.6.0-sbom.cdx.json` ile eşleştiğini doğrular. |
 | **3. Resmi İmzalı `WinDivert64.sys`** | `Get-AuthenticodeSignature WinDivert64.sys` | Sürücü dosyası doğrudan resmi [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) paketinden SHA-256 kontrolüyle alınır ve geçerli dijital imzaya (`Valid`) sahiptir. İsterseniz silip `reqrypt.org`'dan kendiniz indirip koyabilirsiniz. |
 | **4. Yalnızca 3 Bağımlılık · Sıfır Telemetri** | [`Cargo.toml`](Cargo.toml) dosyasını inceleyin | Yalnızca `windows-sys`, `serde`, `serde_json` kullanılır. Tek bir HTTP istemcisi, analitik, şifreleyici veya paketleyici (`UPX`) yoktur. |
 | **5. Sıfır Arka Plan İnternet Trafiği** | Windows Kaynak İzleyici (`resmon.exe`) | SoloDPI hiçbir geliştirici sunucusuna bağlanmaz. Kendi başına dışarı gönderdiği tek paket, siz elle **`Test Et`** tuşuna bastığınızda `discord.com:443` adresine giden erişim testidir. |
@@ -199,7 +199,7 @@ flowchart LR
 - **One-Click System-Wide Toggle:** Need full system-wide bypass for a moment? Toggle **Tüm Sistem** on, and switch back to per-app routing anytime with one click.
 - **Not a VPN — Zero Latency Penalty:** No remote proxy, no bandwidth cap, no extra ping. SoloDPI only inspects initial outbound TLS `ClientHello` / HTTP request headers using WinDivert 2.2 kernel-level byte filters; **0% of encrypted TLS application data (`0x17`)** ever crosses into userspace.
 - **All 7 Turkey ISP Workarounds in One Native App:** Built-in support for `-5 --set-ttl 5`, `-5 --auto-ttl` (live `SYN-ACK` hop estimation), `-9 --wrong-chksum --wrong-seq` (Superonline Fiber / CGNAT), and `--set-ttl 3`, paired with an independent Yandex DNS (`77.88.8.8:1253` / IPv6) redirect toggle.
-- **Built for Gamers and Low-Overhead Purists:** Zero Electron, zero WebView2, zero OpenGL/Direct2D GPU drivers loaded into RAM. Written in pure Rust + native Win32 (`CreateDIBSection` + ClearType GDI): **622 KB** single binary, **0.0% idle CPU**, **~3.6 MB RAM open / ~1.9 MB in system tray**.
+- **Built for Gamers and Low-Overhead Purists:** Zero Electron, zero WebView2, zero OpenGL/Direct2D GPU drivers, zero shell32 COM bloat. Written in pure Rust + native Win32 (`CreateDIBSection` + ClearType GDI + `PrivateExtractIconsW`): **631 KB** single binary, **0.0% idle CPU**, **~0.1–0.3 MB Task Manager private RAM** (matching headless CLI `goodbyedpi.exe` with zero compromise on UI quality or features).
 
 ---
 
@@ -212,8 +212,8 @@ flowchart LR
 | **Built-in ISP Bypass Engines** | 4 Engines / 7 Presets | Separate `.cmd` files | Varies | — |
 | **Gaming Ping Overhead** | **0 ms** | 0 ms (affects games) | 0 ms | +25–90 ms |
 | **Idle CPU Usage** | **`0.0%`** | `0.0%` | `1–5%` | `1–3%` |
-| **Memory Footprint (RAM)** | **`~1.9–3.6 MB`** | `~5 MB` | `90–250 MB` | `80–200 MB` |
-| **Executable Size** | **`622 KB`** | `~150 KB` (CLI only) | `50–120 MB` | `100+ MB` |
+| **Memory Footprint (RAM)** | **`~0.1–0.3 MB`** | `~0.2–1 MB` | `90–250 MB` | `80–200 MB` |
+| **Executable Size** | **`631 KB`** | `~150 KB` (CLI only) | `50–120 MB` | `100+ MB` |
 | **1460B Post-Quantum TLS (`ML-KEM-768`)** | **Full Kernel Support** | Missed by `<= 1200` filters | Varies | Yes |
 | **QUIC → TCP Fallback** | **`<1 ms` (ICMP Port Unreachable)** | Silent drop (1–4 s stall) | — | — |
 | **Sigstore Build Provenance** | **Yes** | No | No | No |
@@ -244,9 +244,9 @@ Pick the package that fits your workflow from [**Releases**](https://github.com/
 
 | Package | Best For | Highlights |
 |---|---|---|
-| **`SoloDPI-v0.5.0-Setup.exe`** *(Recommended)* | Most Windows users | Native dark-mode Inno Setup 6 wizard (EN / TR), custom directory picker, optional silent logon task, clean **Settings → Apps** uninstall. |
-| **`SoloDPI-v0.5.0-x64.msi`** | Lowest AV false-positive rate / Enterprise | Native Microsoft Windows Installer (WiX) package with silent deployment support (`msiexec /i SoloDPI-v0.5.0-x64.msi /qn`). |
-| **`SoloDPI-v0.5.0-portable-win64.zip`** | Zero-install portable use | Unzip and run; settings and logs stay inside the app folder. |
+| **`SoloDPI-v0.6.0-Setup.exe`** *(Recommended)* | Most Windows users | Native dark-mode Inno Setup 6 wizard (EN / TR), custom directory picker, optional silent logon task, clean **Settings → Apps** uninstall. |
+| **`SoloDPI-v0.6.0-x64.msi`** | Lowest AV false-positive rate / Enterprise | Native Microsoft Windows Installer (WiX) package with silent deployment support (`msiexec /i SoloDPI-v0.6.0-x64.msi /qn`). |
+| **`SoloDPI-v0.6.0-portable-win64.zip`** | Zero-install portable use | Unzip and run; settings and logs stay inside the app folder. |
 
 #### Install via Scoop
 ```powershell
@@ -273,10 +273,10 @@ cargo test
 
 Don't take *"it's virus-free"* on faith. Every SoloDPI release is independently and cryptographically verifiable (full guide in [`SECURITY.md`](SECURITY.md)):
 
-- **GitHub Actions + Sigstore Build Provenance & CycloneDX SBOM:** Official releases (`Setup.exe`, `x64.msi`, portable `.zip`, and `SoloDPI.exe`) are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and attested with both **Sigstore Build Provenance** and a **CycloneDX 1.5 SBOM** (`SoloDPI-v0.5.0-sbom.cdx.json`). Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
+- **GitHub Actions + Sigstore Build Provenance & CycloneDX SBOM:** Official releases (`Setup.exe`, `x64.msi`, portable `.zip`, and `SoloDPI.exe`) are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and attested with both **Sigstore Build Provenance** and a **CycloneDX 1.5 SBOM** (`SoloDPI-v0.6.0-sbom.cdx.json`). Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
   ```powershell
-  gh attestation verify SoloDPI-v0.5.0-x64.msi --repo barkns/SoloDPI
-  gh attestation verify SoloDPI-v0.5.0-Setup.exe --repo barkns/SoloDPI
+  gh attestation verify SoloDPI-v0.6.0-x64.msi --repo barkns/SoloDPI
+  gh attestation verify SoloDPI-v0.6.0-Setup.exe --repo barkns/SoloDPI
   ```
 - **SHA-256 Checksums (`SHA256SUMS.txt`):** Published alongside every release so you can verify file integrity via `Get-FileHash`.
 - **Official Digitally Signed `WinDivert64.sys`:** Downloaded directly from [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) with SHA-256 verification and valid kernel signature (`Get-AuthenticodeSignature WinDivert64.sys`). You can also drop in your own copy from `reqrypt.org`.

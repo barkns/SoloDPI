@@ -34,7 +34,7 @@ impl AppLogger {
     pub fn new() -> Self {
         let log_dir = default_log_dir();
         Self {
-            entries: Arc::new(Mutex::new(VecDeque::with_capacity(MAX_LOG_ENTRIES))),
+            entries: Arc::new(Mutex::new(VecDeque::with_capacity(16))),
             log_dir,
         }
     }

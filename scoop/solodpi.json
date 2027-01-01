@@ -1,6 +1,6 @@
 {
-    "version": "0.5.0",
-    "description": "Per-application DPI bypass utility for Windows built in native Rust and WinDivert 2.2 (0.0% idle CPU, ~1.9 MB tray RAM)",
+    "version": "0.6.0",
+    "description": "Per-application DPI bypass utility for Windows built in native Rust and WinDivert 2.2 (0.0% idle CPU, ~0.1-0.3 MB RAM)",
     "homepage": "https://github.com/barkns/SoloDPI",
     "license": "MIT",
     "notes": [
@@ -9,8 +9,8 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/barkns/SoloDPI/releases/download/v0.5.0/SoloDPI-v0.5.0-portable-win64.zip",
-            "hash": "2ba8f298411fbfde663b76a278ab081eedac50dfa6a47ff600d616d14304a39e"
+            "url": "https://github.com/barkns/SoloDPI/releases/download/v0.6.0/SoloDPI-v0.6.0-portable-win64.zip",
+            "hash": "PENDING_V0_6_0_RELEASE_SHA256"
         }
     },
     "bin": "SoloDPI.exe",

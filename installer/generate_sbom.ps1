@@ -1,7 +1,7 @@
 param(
-    [string]$Version = "0.5.0",
+    [string]$Version = "0.6.0",
     [string]$LockFile = "Cargo.lock",
-    [string]$OutFile = "dist\SoloDPI-v0.5.0-sbom.cdx.json"
+    [string]$OutFile = "dist\SoloDPI-v0.6.0-sbom.cdx.json"
 )
 
 $ErrorActionPreference = "Stop"

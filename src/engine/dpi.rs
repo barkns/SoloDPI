@@ -3,16 +3,19 @@ use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, ToSocketAddrs, UdpSocket};
 use std::os::windows::ffi::OsStrExt;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{FreeLibrary, HANDLE};
+use windows_sys::Win32::Foundation::{FreeLibrary, HANDLE, HWND};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use crate::config::DpiProfile;
-use crate::engine::flow_tracker::{FlowTracker, PROTO_TCP, PROTO_UDP, extract_exe_name};
+use crate::engine::flow_tracker::{
+    FlowMatch, FlowTracker, MAX_TRACKED_PULSE_SLOTS, PROTO_TCP, PROTO_UDP,
+};
 use crate::engine::windivert::{
     WINDIVERT_EVENT_FLOW_DELETED, WINDIVERT_EVENT_FLOW_ESTABLISHED, WINDIVERT_FLAG_RECV_ONLY,
     WINDIVERT_FLAG_SNIFF, WINDIVERT_LAYER_FLOW, WINDIVERT_LAYER_NETWORK,
@@ -34,7 +37,8 @@ pub const DNS_V6_ADDR: [u8; 16] = [
 ];
 pub const DNS_V6_PORT: u16 = 1253;
 
-const MAX_PACKET_BUF: usize = 65535;
+const MAX_PACKET_BUF: usize = 8192;
+const WORKER_STACK_BYTES: usize = 128 * 1024;
 const FAKE_HTTP_PAYLOAD: &[u8] =
     b"GET / HTTP/1.1\r\nHost: www.w3.org\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nAccept: */*\r\nConnection: close\r\n\r\n";
 
@@ -45,7 +49,12 @@ pub struct EngineStats {
     pub passthrough: AtomicU64,
     epoch: Instant,
     global_last_pulse_ms: AtomicU64,
-    app_pulse_ms: RwLock<HashMap<String, u64>>,
+    app_pulse_ms: [AtomicU64; MAX_TRACKED_PULSE_SLOTS],
+    notify_hwnd: AtomicUsize,
+    notify_msg: AtomicU32,
+    ui_visible: AtomicBool,
+    ui_status_tab: AtomicBool,
+    last_notify_ms: AtomicU64,
 }
 
 impl Default for EngineStats {
@@ -57,7 +66,12 @@ impl Default for EngineStats {
             passthrough: AtomicU64::new(0),
             epoch: Instant::now(),
             global_last_pulse_ms: AtomicU64::new(0),
-            app_pulse_ms: RwLock::new(HashMap::with_capacity(32)),
+            app_pulse_ms: std::array::from_fn(|_| AtomicU64::new(0)),
+            notify_hwnd: AtomicUsize::new(0),
+            notify_msg: AtomicU32::new(0),
+            ui_visible: AtomicBool::new(false),
+            ui_status_tab: AtomicBool::new(false),
+            last_notify_ms: AtomicU64::new(0),
         }
     }
 }
@@ -76,16 +90,66 @@ impl EngineStats {
         (self.epoch.elapsed().as_millis() as u64).saturating_add(1)
     }
 
-    pub fn record_pulse(&self, matched_key: &str) {
+    pub fn set_ui_notify_target(&self, hwnd: HWND, msg: u32) {
+        self.notify_hwnd.store(hwnd as usize, Ordering::Release);
+        self.notify_msg.store(msg, Ordering::Release);
+    }
+
+    pub fn set_ui_state(&self, visible: bool, status_tab: bool) {
+        self.ui_visible.store(visible, Ordering::Release);
+        self.ui_status_tab.store(status_tab, Ordering::Release);
+    }
+
+    pub fn reset_app_pulses(&self) {
+        for slot in &self.app_pulse_ms {
+            slot.store(0, Ordering::Relaxed);
+        }
+    }
+
+    #[inline]
+    pub fn record_pulse(&self, matched: FlowMatch) {
         let now = self.now_ms();
         self.global_last_pulse_ms.store(now, Ordering::Release);
-        if matched_key != "__global__"
-            && matched_key != "__test__"
-            && let Ok(mut map) = self.app_pulse_ms.write()
+        if let FlowMatch::App(idx) = matched
+            && (idx as usize) < MAX_TRACKED_PULSE_SLOTS
         {
-            map.insert(matched_key.to_string(), now);
-            if let Some(name) = extract_exe_name(matched_key) {
-                map.insert(name.to_string(), now);
+            self.app_pulse_ms[idx as usize].store(now, Ordering::Release);
+        }
+        self.maybe_notify_ui(now, true);
+    }
+
+    #[inline]
+    pub fn notify_counter_change(&self, affects_apps_footer: bool) {
+        if !self.ui_visible.load(Ordering::Acquire) {
+            return;
+        }
+        if !affects_apps_footer && !self.ui_status_tab.load(Ordering::Acquire) {
+            return;
+        }
+        let now = self.now_ms();
+        self.maybe_notify_ui(now, false);
+    }
+
+    #[inline]
+    fn maybe_notify_ui(&self, now: u64, is_pulse: bool) {
+        if !self.ui_visible.load(Ordering::Acquire) {
+            return;
+        }
+        let hwnd = self.notify_hwnd.load(Ordering::Acquire);
+        let msg = self.notify_msg.load(Ordering::Acquire);
+        if hwnd == 0 || msg == 0 {
+            return;
+        }
+        let min_gap = if is_pulse { 110 } else { 250 };
+        let prev = self.last_notify_ms.load(Ordering::Acquire);
+        if now.saturating_sub(prev) >= min_gap
+            && self
+                .last_notify_ms
+                .compare_exchange(prev, now, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            unsafe {
+                PostMessageW(hwnd as HWND, msg, usize::from(is_pulse), 0);
             }
         }
     }
@@ -95,19 +159,12 @@ impl EngineStats {
         pulse_decay(self.now_ms(), last)
     }
 
-    pub fn app_pulse_intensity(&self, lower_key: &str) -> f32 {
-        let now = self.now_ms();
-        let last = self
-            .app_pulse_ms
-            .read()
-            .ok()
-            .and_then(|map| {
-                map.get(lower_key)
-                    .copied()
-                    .or_else(|| extract_exe_name(lower_key).and_then(|n| map.get(n).copied()))
-            })
-            .unwrap_or(0);
-        pulse_decay(now, last)
+    pub fn app_pulse_at(&self, slot: u16) -> f32 {
+        if (slot as usize) >= MAX_TRACKED_PULSE_SLOTS {
+            return 0.0;
+        }
+        let last = self.app_pulse_ms[slot as usize].load(Ordering::Acquire);
+        pulse_decay(self.now_ms(), last)
     }
 
     pub fn snapshot(&self) -> StatsSnapshot {
@@ -141,11 +198,18 @@ pub struct EngineOptions {
     pub block_quic_for_targets: bool,
 }
 
+struct FlowRunner {
+    stop_flag: Arc<AtomicBool>,
+    handle: HANDLE,
+    thread: Option<JoinHandle<()>>,
+}
+
+unsafe impl Send for FlowRunner {}
+
 struct RunningHandles {
     stop_flag: Arc<AtomicBool>,
-    flow_handle: HANDLE,
+    flow: Option<FlowRunner>,
     net_handle: HANDLE,
-    flow_thread: Option<JoinHandle<()>>,
     net_thread: Option<JoinHandle<()>>,
     options: EngineOptions,
 }
@@ -215,12 +279,23 @@ impl DpiEngine {
         self.stats.snapshot()
     }
 
+    pub fn set_ui_notify_target(&self, hwnd: HWND, msg: u32) {
+        self.stats.set_ui_notify_target(hwnd, msg);
+    }
+
+    pub fn set_ui_state(&self, visible: bool, status_tab: bool) {
+        self.stats.set_ui_state(visible, status_tab);
+    }
+
     pub fn global_pulse(&self) -> f32 {
         self.stats.global_pulse_intensity()
     }
 
     pub fn app_pulse(&self, lower_key: &str) -> f32 {
-        self.stats.app_pulse_intensity(lower_key)
+        self.tracker
+            .target_index_for(lower_key)
+            .map(|slot| self.stats.app_pulse_at(slot))
+            .unwrap_or(0.0)
     }
 
     pub fn run_reachability_test(&self) -> ReachabilityResult {
@@ -337,6 +412,7 @@ impl DpiEngine {
 
         self.tracker.set_global_mode(global_mode);
         self.tracker.set_targets(&target_paths);
+        self.stats.reset_app_pulses();
 
         if !global_mode && target_paths.is_empty() {
             if self.is_running() {
@@ -352,9 +428,13 @@ impl DpiEngine {
         if !self.is_running() {
             self.start_internal(global_mode, &target_paths)?;
         } else if global_mode {
+            // Global mode does not need WINDIVERT_LAYER_FLOW or a flow thread.
+            self.stop_flow_if_running();
+            self.tracker.clear_runtime_caches();
             self.logger
                 .info("Tüm Sistem (Komple Açık) moduna geçildi — tüm uygulamalar DPI'da.");
         } else {
+            self.ensure_flow_running()?;
             self.logger.info(format!(
                 "Uygulama bazlı moda geçildi ({} uygulama) — DNS önbelleği temizlendi.",
                 target_paths.len()
@@ -362,6 +442,82 @@ impl DpiEngine {
         }
 
         Ok(())
+    }
+
+    fn spawn_flow_runner(&self, api: &Arc<WinDivertApi>, opts: EngineOptions) -> Result<FlowRunner, String> {
+        let flow_filter = build_flow_filter(opts);
+        let flow_handle = api.open(
+            flow_filter,
+            WINDIVERT_LAYER_FLOW,
+            0,
+            WINDIVERT_FLAG_SNIFF | WINDIVERT_FLAG_RECV_ONLY,
+        )?;
+        api.set_param(flow_handle, WINDIVERT_PARAM_QUEUE_LENGTH, 2048);
+        api.set_param(flow_handle, WINDIVERT_PARAM_QUEUE_TIME, 2000);
+
+        self.tracker.seed_from_system_tables();
+
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let flow_api = Arc::clone(api);
+        let flow_tracker = self.tracker.clone();
+        let flow_stop = Arc::clone(&stop_flag);
+        let flow_handle_raw = flow_handle as usize;
+
+        let flow_thread = thread::Builder::new()
+            .name("solodpi-flow".into())
+            .stack_size(WORKER_STACK_BYTES)
+            .spawn(move || {
+                flow_loop(
+                    flow_api,
+                    flow_handle_raw as HANDLE,
+                    flow_tracker,
+                    flow_stop,
+                );
+            })
+            .map_err(|e| {
+                api.shutdown(flow_handle);
+                api.close(flow_handle);
+                format!("Flow iş parçacığı başlatılamadı: {e}")
+            })?;
+
+        Ok(FlowRunner {
+            stop_flag,
+            handle: flow_handle,
+            thread: Some(flow_thread),
+        })
+    }
+
+    fn ensure_flow_running(&self) -> Result<(), String> {
+        let Some(api) = &self.api else {
+            return Ok(());
+        };
+        let opts = *self.options.lock().unwrap();
+        let mut guard = self.running.lock().unwrap();
+        if let Some(ref mut r) = *guard
+            && r.flow.is_none()
+        {
+            r.flow = Some(self.spawn_flow_runner(api, opts)?);
+        }
+        Ok(())
+    }
+
+    fn stop_flow_if_running(&self) {
+        let runner = {
+            let mut guard = self.running.lock().unwrap();
+            guard.as_mut().and_then(|r| r.flow.take())
+        };
+        if let Some(mut fr) = runner {
+            fr.stop_flag.store(true, Ordering::SeqCst);
+            if let Some(api) = &self.api {
+                api.shutdown(fr.handle);
+            }
+            if let Some(t) = fr.thread.take() {
+                let _ = t.join();
+            }
+            if let Some(api) = &self.api {
+                api.close(fr.handle);
+            }
+        }
     }
 
     fn start_internal(&self, global_mode: bool, target_paths: &[String]) -> Result<(), String> {
@@ -379,49 +535,32 @@ impl DpiEngine {
         let opts = *self.options.lock().unwrap();
         let net_filter = build_network_filter(opts);
 
-        let flow_handle = api.open(
-            "true",
-            WINDIVERT_LAYER_FLOW,
-            0,
-            WINDIVERT_FLAG_SNIFF | WINDIVERT_FLAG_RECV_ONLY,
-        )?;
-        api.set_param(flow_handle, WINDIVERT_PARAM_QUEUE_LENGTH, 8192);
-        api.set_param(flow_handle, WINDIVERT_PARAM_QUEUE_TIME, 2000);
+        let flow = if global_mode {
+            None
+        } else {
+            Some(self.spawn_flow_runner(&api, opts)?)
+        };
 
         let net_handle = match api.open(&net_filter, WINDIVERT_LAYER_NETWORK, 0, 0) {
             Ok(h) => h,
             Err(e) => {
-                api.shutdown(flow_handle);
-                api.close(flow_handle);
+                if let Some(mut fr) = flow {
+                    fr.stop_flag.store(true, Ordering::SeqCst);
+                    api.shutdown(fr.handle);
+                    if let Some(t) = fr.thread.take() {
+                        let _ = t.join();
+                    }
+                    api.close(fr.handle);
+                }
                 self.logger.error(e.clone());
                 return Err(e);
             }
         };
-        api.set_param(net_handle, WINDIVERT_PARAM_QUEUE_LENGTH, 16384);
-        api.set_param(net_handle, WINDIVERT_PARAM_QUEUE_SIZE, 33_554_432);
+        api.set_param(net_handle, WINDIVERT_PARAM_QUEUE_LENGTH, 4096);
+        api.set_param(net_handle, WINDIVERT_PARAM_QUEUE_SIZE, 8_388_608);
         api.set_param(net_handle, WINDIVERT_PARAM_QUEUE_TIME, 2000);
 
-        self.tracker.seed_from_system_tables(true);
-
         let stop_flag = Arc::new(AtomicBool::new(false));
-
-        let flow_api = Arc::clone(&api);
-        let flow_tracker = self.tracker.clone();
-        let flow_stop = Arc::clone(&stop_flag);
-        let flow_handle_raw = flow_handle as usize;
-
-        let flow_thread = thread::Builder::new()
-            .name("solodpi-flow".into())
-            .spawn(move || {
-                flow_loop(
-                    flow_api,
-                    flow_handle_raw as HANDLE,
-                    flow_tracker,
-                    flow_stop,
-                );
-            })
-            .map_err(|e| format!("Flow iş parçacığı başlatılamadı: {e}"))?;
-
         let net_api = Arc::clone(&api);
         let net_tracker = self.tracker.clone();
         let net_stats = Arc::clone(&self.stats);
@@ -430,6 +569,7 @@ impl DpiEngine {
 
         let net_thread = thread::Builder::new()
             .name("solodpi-net".into())
+            .stack_size(WORKER_STACK_BYTES)
             .spawn(move || {
                 network_loop(
                     net_api,
@@ -445,9 +585,8 @@ impl DpiEngine {
         let mut guard = self.running.lock().unwrap();
         *guard = Some(RunningHandles {
             stop_flag,
-            flow_handle,
+            flow,
             net_handle,
-            flow_thread: Some(flow_thread),
             net_thread: Some(net_thread),
             options: opts,
         });
@@ -479,28 +618,48 @@ impl DpiEngine {
         let running = { self.running.lock().unwrap().take() };
         if let Some(mut r) = running {
             r.stop_flag.store(true, Ordering::SeqCst);
+            if let Some(ref fr) = r.flow {
+                fr.stop_flag.store(true, Ordering::SeqCst);
+            }
             if let Some(api) = &self.api {
-                api.shutdown(r.flow_handle);
+                if let Some(ref fr) = r.flow {
+                    api.shutdown(fr.handle);
+                }
                 api.shutdown(r.net_handle);
             }
-            if let Some(t) = r.flow_thread.take() {
-                let _ = t.join();
+            if let Some(mut fr) = r.flow.take() {
+                if let Some(t) = fr.thread.take() {
+                    let _ = t.join();
+                }
+                if let Some(api) = &self.api {
+                    api.close(fr.handle);
+                }
             }
             if let Some(t) = r.net_thread.take() {
                 let _ = t.join();
             }
             if let Some(api) = &self.api {
-                api.close(r.flow_handle);
                 api.close(r.net_handle);
             }
             let _ = r.options;
         }
+        self.tracker.clear_runtime_caches();
     }
 }
 
 impl Drop for DpiEngine {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+/// Kernel-level WINDIVERT_LAYER_FLOW filter scoped strictly to outbound HTTP/HTTPS/QUIC flows,
+/// avoiding >95% of unrelated Windows socket wakeups and memory allocations.
+pub fn build_flow_filter(opts: EngineOptions) -> &'static str {
+    if opts.block_quic_for_targets {
+        "outbound and !loopback and ((tcp and (remotePort == 443 or remotePort == 80)) or (udp and remotePort == 443))"
+    } else {
+        "outbound and !loopback and tcp and (remotePort == 443 or remotePort == 80)"
     }
 }
 
@@ -623,16 +782,16 @@ fn network_loop(
     opts: EngineOptions,
     stop: Arc<AtomicBool>,
 ) {
-    let mut pkt_buf = vec![0u8; MAX_PACKET_BUF];
-    let mut fake_buf = vec![0u8; 2048];
-    let mut seg1_buf = vec![0u8; 2048];
-    let mut seg2_buf = vec![0u8; 2048];
+    let mut pkt_buf = [0u8; MAX_PACKET_BUF];
+    let mut fake_buf = [0u8; 2048];
+    let mut seg1_buf = [0u8; 2048];
+    let mut seg2_buf = [0u8; 2048];
     let mut icmp_buf = [0u8; 160];
     let fake_tls_payload = build_fake_tls_client_hello("www.w3.org");
 
-    let mut dns_v4_map: HashMap<u16, DnsOriginV4> = HashMap::with_capacity(256);
-    let mut dns_v6_map: HashMap<u16, DnsOriginV6> = HashMap::with_capacity(64);
-    let mut synack_ttl_map: HashMap<u16, u8> = HashMap::with_capacity(256);
+    let mut dns_v4_map: HashMap<u16, DnsOriginV4> = HashMap::new();
+    let mut dns_v6_map: HashMap<u16, DnsOriginV6> = HashMap::new();
+    let mut synack_ttl_map: HashMap<u16, u8> = HashMap::new();
     let mut last_dns_prune = Instant::now();
 
     let mut addr = WinDivertAddress::default();
@@ -701,7 +860,7 @@ fn network_loop(
                 let is_quic_initial =
                     pkt_len > payload_start && (pkt[payload_start] & 0x80) != 0;
                 if is_quic_initial
-                    && let Some(matched_key) =
+                    && let Some(matched) =
                         tracker.match_target_flow(PROTO_UDP, src_port, dst_port)
                 {
                     if let Some(icmp_len) =
@@ -714,10 +873,11 @@ fn network_loop(
                         let _ = api.send(handle, &icmp_buf[..icmp_len], &icmp_addr);
                     }
                     stats.quic_dropped.fetch_add(1, Ordering::Relaxed);
-                    stats.record_pulse(&matched_key);
+                    stats.record_pulse(matched);
                     continue;
                 }
                 stats.passthrough.fetch_add(1, Ordering::Relaxed);
+                stats.notify_counter_change(false);
                 let _ = api.send(handle, pkt, &addr);
                 continue;
             }
@@ -748,6 +908,7 @@ fn network_loop(
                         addr.clear_checksum_flags();
                         api.calc_checksums(pkt, &mut addr, 0);
                         stats.dns_redirected.fetch_add(1, Ordering::Relaxed);
+                        stats.notify_counter_change(true);
                     }
                 } else {
                     let mut orig_dst = [0u8; 16];
@@ -766,6 +927,7 @@ fn network_loop(
                         addr.clear_checksum_flags();
                         api.calc_checksums(pkt, &mut addr, 0);
                         stats.dns_redirected.fetch_add(1, Ordering::Relaxed);
+                        stats.notify_counter_change(true);
                     }
                 }
 
@@ -825,7 +987,7 @@ fn network_loop(
             let is_http_req = dst_port == 80 && is_http_request(payload);
 
             if (is_https_hello || is_http_req) && payload.len() > FRAG_SIZE {
-                if let Some(matched_key) =
+                if let Some(matched) =
                     tracker.match_target_flow(PROTO_TCP, src_port, dst_port)
                 {
                     let (fake_spec, use_reverse_frag) = match opts.profile {
@@ -913,18 +1075,19 @@ fn network_loop(
                             let _ = api.send(handle, &seg1_buf[..seg1_len], &addr1);
 
                             stats.dpi_bypassed.fetch_add(1, Ordering::Relaxed);
-                            stats.record_pulse(&matched_key);
+                            stats.record_pulse(matched);
                             continue;
                         }
                     } else {
                         // TTL-3 profile sends the original packet unfragmented after decoy
                         let _ = api.send(handle, pkt, &addr);
                         stats.dpi_bypassed.fetch_add(1, Ordering::Relaxed);
-                        stats.record_pulse(&matched_key);
+                        stats.record_pulse(matched);
                         continue;
                     }
                 } else {
                     stats.passthrough.fetch_add(1, Ordering::Relaxed);
+                    stats.notify_counter_change(false);
                 }
             }
         }
@@ -1557,7 +1720,26 @@ mod tests {
             let compile: FnCompile =
                 std::mem::transmute::<unsafe extern "system" fn() -> isize, FnCompile>(sym);
 
-            let mut filters = vec![(WINDIVERT_LAYER_FLOW, "true".to_string())];
+            let mut filters = vec![
+                (
+                    WINDIVERT_LAYER_FLOW,
+                    build_flow_filter(EngineOptions {
+                        profile: DpiProfile::TurkeyStandard,
+                        dns_redir_enabled: true,
+                        block_quic_for_targets: true,
+                    })
+                    .to_string(),
+                ),
+                (
+                    WINDIVERT_LAYER_FLOW,
+                    build_flow_filter(EngineOptions {
+                        profile: DpiProfile::TurkeyStandard,
+                        dns_redir_enabled: false,
+                        block_quic_for_targets: false,
+                    })
+                    .to_string(),
+                ),
+            ];
             for profile in DpiProfile::ALL {
                 for dns in [true, false] {
                     filters.push((
@@ -1599,15 +1781,22 @@ mod tests {
 
     #[test]
     fn activity_pulse_records_per_app_and_global_and_decays() {
+        let tracker = FlowTracker::new();
+        tracker.set_targets(&[r"C:\Apps\Discord.exe".to_string(), r"C:\Apps\Brave.exe".to_string()]);
+        let discord_slot = tracker.target_index_for(r"c:\apps\discord.exe").unwrap();
+        let discord_other = tracker.target_index_for(r"d:\other\discord.exe").unwrap();
+        let brave_slot = tracker.target_index_for(r"c:\apps\brave.exe").unwrap();
+        assert_eq!(discord_slot, discord_other);
+        assert_ne!(discord_slot, brave_slot);
+
         let stats = EngineStats::default();
         assert_eq!(stats.global_pulse_intensity(), 0.0);
-        assert_eq!(stats.app_pulse_intensity(r"c:\apps\discord.exe"), 0.0);
+        assert_eq!(stats.app_pulse_at(discord_slot), 0.0);
 
-        stats.record_pulse(r"c:\apps\discord.exe");
+        stats.record_pulse(FlowMatch::App(discord_slot));
         assert!(stats.global_pulse_intensity() > 0.8);
-        assert!(stats.app_pulse_intensity(r"c:\apps\discord.exe") > 0.8);
-        assert!(stats.app_pulse_intensity(r"d:\other\discord.exe") > 0.8);
-        assert_eq!(stats.app_pulse_intensity(r"c:\apps\brave.exe"), 0.0);
+        assert!(stats.app_pulse_at(discord_slot) > 0.8);
+        assert_eq!(stats.app_pulse_at(brave_slot), 0.0);
 
         assert_eq!(pulse_decay(1000, 0), 0.0);
         assert_eq!(pulse_decay(2000, 1000), 0.0);

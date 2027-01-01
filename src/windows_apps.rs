@@ -7,7 +7,8 @@ use std::path::Path;
 use std::process::Command;
 
 use windows_sys::Win32::Foundation::{
-    BOOL, CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, MAX_PATH,
+    BOOL, CloseHandle, ERROR_ALREADY_EXISTS, FreeLibrary, GetLastError, HANDLE, HINSTANCE, HWND,
+    LPARAM, MAX_PATH,
 };
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows_sys::Win32::Security::{
@@ -16,20 +17,17 @@ use windows_sys::Win32::Security::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact};
+use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcess, GetCurrentProcessId, OpenProcessToken,
-    SetProcessWorkingSetSize,
-};
-use windows_sys::Win32::UI::Controls::Dialogs::{
-    GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
-};
-use windows_sys::Win32::UI::Shell::{
-    SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW, ShellExecuteW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, DestroyIcon, EnumWindows, FindWindowW, GW_OWNER, GetWindow,
     GetWindowTextLengthW, GetWindowThreadProcessId, HICON, IsIconic, IsWindowVisible,
-    PostMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow,
+    PostMessageW, PrivateExtractIconsW, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow,
+    ShowWindow,
 };
 
 use crate::engine::flow_tracker::{normalize_path, query_process_image_exact};
@@ -85,21 +83,31 @@ const IGNORED_SHELL_EXES: &[&str] = &[
 /// Caches PID-to-path mappings across refreshes to avoid repeated OpenProcess calls.
 pub struct ProcessScanner {
     pid_paths: HashMap<u32, Option<String>>,
+    alive_scratch: HashSet<u32>,
     self_pid: u32,
 }
 
 impl ProcessScanner {
     pub fn new() -> Self {
         Self {
-            pid_paths: HashMap::with_capacity(256),
+            pid_paths: HashMap::new(),
+            alive_scratch: HashSet::new(),
             self_pid: unsafe { GetCurrentProcessId() },
         }
     }
 
+    /// Releases cached PID paths when hiding to tray.
+    pub fn clear(&mut self) {
+        self.pid_paths.clear();
+        self.pid_paths.shrink_to_fit();
+        self.alive_scratch.clear();
+        self.alive_scratch.shrink_to_fit();
+    }
+
     pub fn scan(&mut self, include_background: bool) -> Vec<AppEntry> {
         let window_pids = collect_visible_window_pids();
-        let mut alive_pids: HashSet<u32> = HashSet::with_capacity(256);
-        let mut by_key: HashMap<String, AppEntry> = HashMap::with_capacity(48);
+        self.alive_scratch.clear();
+        let mut by_key: HashMap<String, AppEntry> = HashMap::new();
 
         unsafe {
             let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -114,7 +122,7 @@ impl ProcessScanner {
                 loop {
                     let pid = pe.th32ProcessID;
                     if pid > 4 && pid != self.self_pid {
-                        alive_pids.insert(pid);
+                        self.alive_scratch.insert(pid);
                         let cached = self
                             .pid_paths
                             .entry(pid)
@@ -156,7 +164,8 @@ impl ProcessScanner {
         }
 
         // Prune exited PIDs so cache stays tiny
-        self.pid_paths.retain(|pid, _| alive_pids.contains(pid));
+        let alive = &self.alive_scratch;
+        self.pid_paths.retain(|pid, _| alive.contains(pid));
 
         let mut list: Vec<AppEntry> = by_key
             .into_values()
@@ -178,30 +187,36 @@ impl ProcessScanner {
     }
 }
 
-/// Caches native Win32 small HICON handles per application key.
+/// Caches native Win32 HICON handles extracted directly via user32 `PrivateExtractIconsW`
+/// without loading shell32 COM, windows.storage.dll, or system image lists.
 pub struct IconCache {
     icons: HashMap<String, Option<HICON>>,
+    cached_size: i32,
 }
 
 impl IconCache {
     pub fn new() -> Self {
         Self {
-            icons: HashMap::with_capacity(48),
+            icons: HashMap::new(),
+            cached_size: 0,
         }
     }
 
-    pub fn get_or_load(&mut self, key: &str, exe_path: &str) -> Option<HICON> {
+    pub fn get_or_load(&mut self, key: &str, exe_path: &str, size: i32) -> Option<HICON> {
+        if self.cached_size != size {
+            self.clear();
+            self.cached_size = size;
+        }
         if let Some(&cached) = self.icons.get(key) {
             return cached;
         }
-        let icon = load_small_hicon(exe_path);
+        let icon = load_exe_hicon(exe_path, size);
         self.icons.insert(key.to_string(), icon);
         icon
     }
-}
 
-impl Drop for IconCache {
-    fn drop(&mut self) {
+    /// Destroys all cached HICON handles and releases backing map memory.
+    pub fn clear(&mut self) {
         for (_, h) in self.icons.drain() {
             if let Some(hicon) = h {
                 unsafe {
@@ -209,25 +224,38 @@ impl Drop for IconCache {
                 }
             }
         }
+        self.icons.shrink_to_fit();
+        self.cached_size = 0;
     }
 }
 
-fn load_small_hicon(exe_path: &str) -> Option<HICON> {
+impl Drop for IconCache {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
+fn load_exe_hicon(exe_path: &str, size: i32) -> Option<HICON> {
     let wide: Vec<u16> = OsStr::new(exe_path)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    let px = size.clamp(16, 48);
+    let mut hicon: HICON = std::ptr::null_mut();
+    let mut icon_id: u32 = 0;
     unsafe {
-        let mut shfi: SHFILEINFOW = zeroed();
-        let res = SHGetFileInfoW(
+        let count = PrivateExtractIconsW(
             wide.as_ptr(),
             0,
-            &mut shfi,
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_SMALLICON,
+            px,
+            px,
+            &mut hicon,
+            &mut icon_id,
+            1,
+            0,
         );
-        if res != 0 && !shfi.hIcon.is_null() {
-            Some(shfi.hIcon)
+        if count > 0 && count != u32::MAX && !hicon.is_null() {
+            Some(hicon)
         } else {
             None
         }
@@ -289,7 +317,7 @@ pub fn friendly_name(exe_name: &str, _full_path: &str) -> String {
 }
 
 fn collect_visible_window_pids() -> HashSet<u32> {
-    let mut pids = HashSet::with_capacity(64);
+    let mut pids = HashSet::with_capacity(32);
     unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
         unsafe {
             if IsWindowVisible(hwnd) != 0
@@ -361,10 +389,14 @@ pub fn acquire_single_instance(main_class: &str, wake_msg: u32) -> Option<HANDLE
     }
 }
 
-/// Releases unused working-set RAM pages back to Windows when hiding to tray.
+/// Compacts the Win32 process heap and trims inactive pages from the working set.
 pub fn trim_working_set() {
     unsafe {
-        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        let heap = GetProcessHeap();
+        if !heap.is_null() {
+            let _ = HeapCompact(heap, 0);
+        }
+        let _ = K32EmptyWorkingSet(GetCurrentProcess());
     }
 }
 
@@ -406,56 +438,96 @@ pub fn hide_window(hwnd: HWND) {
     }
 }
 
+#[repr(C)]
+struct OpenFileNameW {
+    l_struct_size: u32,
+    hwnd_owner: HWND,
+    h_instance: HINSTANCE,
+    lpstr_filter: *const u16,
+    lpstr_custom_filter: *mut u16,
+    n_max_cust_filter: u32,
+    n_filter_index: u32,
+    lpstr_file: *mut u16,
+    n_max_file: u32,
+    lpstr_file_title: *mut u16,
+    n_max_file_title: u32,
+    lpstr_initial_dir: *const u16,
+    lpstr_title: *const u16,
+    flags: u32,
+    n_file_offset: u16,
+    n_file_extension: u16,
+    lpstr_def_ext: *const u16,
+    l_cust_data: isize,
+    lpfn_hook: usize,
+    lp_template_name: *const u16,
+    pv_reserved: *mut core::ffi::c_void,
+    dw_reserved: u32,
+    flags_ex: u32,
+}
+
+const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
+const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
+const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
+
+/// Loads comdlg32.dll strictly on demand so comdlg32/comctl32/ole32 are never loaded at startup.
 pub fn pick_exe_dialog(owner: HWND) -> Option<String> {
-    let mut file_buf = vec![0u16; MAX_PATH as usize * 4];
-    let filter: Vec<u16> = OsStr::new("Uygulamalar (*.exe)\0*.exe\0Tüm Dosyalar (*.*)\0*.*\0\0")
-        .encode_wide()
-        .collect();
-    let title: Vec<u16> = OsStr::new("DPI'ya Eklenecek Uygulamayı Seçin\0")
-        .encode_wide()
-        .collect();
+    type FnGetOpenFileNameW = unsafe extern "system" fn(*mut OpenFileNameW) -> BOOL;
 
-    unsafe {
-        let mut ofn: OPENFILENAMEW = zeroed();
-        ofn.lStructSize = size_of::<OPENFILENAMEW>() as u32;
-        ofn.hwndOwner = owner;
-        ofn.lpstrFilter = filter.as_ptr();
-        ofn.lpstrFile = file_buf.as_mut_ptr();
-        ofn.nMaxFile = file_buf.len() as u32;
-        ofn.lpstrTitle = title.as_ptr();
-        ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    let dll: Vec<u16> = OsStr::new("comdlg32.dll\0").encode_wide().collect();
+    let module = unsafe { LoadLibraryW(dll.as_ptr()) };
+    if module.is_null() {
+        return None;
+    }
 
-        if GetOpenFileNameW(&mut ofn) != 0 {
-            let end = file_buf
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(file_buf.len());
-            let path = String::from_utf16_lossy(&file_buf[..end]);
-            if !path.is_empty() {
-                return Some(path);
+    let result = unsafe {
+        let mut selected = None;
+        if let Some(sym) = GetProcAddress(module, c"GetOpenFileNameW".as_ptr().cast()) {
+            let get_open_file_name: FnGetOpenFileNameW =
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, FnGetOpenFileNameW>(
+                    sym,
+                );
+            let mut file_buf = vec![0u16; MAX_PATH as usize * 4];
+            let filter: Vec<u16> =
+                OsStr::new("Uygulamalar (*.exe)\0*.exe\0Tüm Dosyalar (*.*)\0*.*\0\0")
+                    .encode_wide()
+                    .collect();
+            let title: Vec<u16> = OsStr::new("DPI'ya Eklenecek Uygulamayı Seçin\0")
+                .encode_wide()
+                .collect();
+
+            let mut ofn: OpenFileNameW = zeroed();
+            ofn.l_struct_size = size_of::<OpenFileNameW>() as u32;
+            ofn.hwnd_owner = owner;
+            ofn.lpstr_filter = filter.as_ptr();
+            ofn.lpstr_file = file_buf.as_mut_ptr();
+            ofn.n_max_file = file_buf.len() as u32;
+            ofn.lpstr_title = title.as_ptr();
+            ofn.flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+            if get_open_file_name(&mut ofn) != 0 {
+                let end = file_buf
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(file_buf.len());
+                let path = String::from_utf16_lossy(&file_buf[..end]);
+                if !path.is_empty() {
+                    selected = Some(path);
+                }
             }
         }
-    }
-    None
+        FreeLibrary(module);
+        selected
+    };
+    trim_working_set();
+    result
 }
 
 pub fn open_folder_in_explorer(path: &Path) {
     let _ = std::fs::create_dir_all(path);
-    let op: Vec<u16> = OsStr::new("open\0").encode_wide().collect();
-    let target: Vec<u16> = OsStr::new(path)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            op.as_ptr(),
-            target.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+    let _ = Command::new("explorer.exe")
+        .arg(path)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
 }
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;

@@ -36,7 +36,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SIZE_MINIMIZED, SM_CXSCREEN,
     SM_CYSCREEN, SW_HIDE, SW_SHOW, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
     SetWindowLongPtrW, ShowWindow, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND,
+    TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_ACTIVATE, WM_APP, WM_CLOSE, WM_COMMAND,
     WM_CTLCOLOREDIT, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO,
     WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_PAINT,
     WM_RBUTTONUP, WM_SETCURSOR, WM_SETFONT, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CHILD,
@@ -44,7 +44,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::config::{AppConfig, DpiProfile, PinnedApp};
-use crate::engine::dpi::{DpiEngine, EngineOptions, ReachabilityResult, StatsSnapshot};
+use crate::engine::dpi::{DpiEngine, EngineOptions, ReachabilityResult};
 use crate::engine::flow_tracker::normalize_path;
 use crate::logger::{AppLogger, LogLevel};
 use crate::windows_apps::{
@@ -59,10 +59,11 @@ pub const APP_TITLE: &str = "SoloDPI";
 const WM_TRAY_ICON: u32 = WM_APP + 10;
 pub const WM_TRAY_SHOW_MAIN: u32 = WM_APP + 13;
 const WM_TEST_DONE: u32 = WM_APP + 14;
+const WM_ENGINE_PULSE: u32 = WM_APP + 15;
 
 const TIMER_ANIM: usize = 1;
 const TIMER_SCAN: usize = 2;
-const TIMER_PULSE: usize = 3;
+const TIMER_IDLE_TRIM: usize = 4;
 
 const ID_SEARCH_EDIT: usize = 2001;
 const EN_CHANGE: u32 = 0x0300;
@@ -836,6 +837,7 @@ struct NativeApp {
 
     elevated: bool,
     autostart_enabled: bool,
+    autostart_checked: bool,
     active_tab: ActiveTab,
     include_background: bool,
     search_query: String,
@@ -854,14 +856,14 @@ struct NativeApp {
 
     mouse_pos: Option<(i32, i32)>,
     tracking_mouse: bool,
+    focused: bool,
     hit_zones: Vec<HitZone>,
     hover_anim: HashMap<HitId, f32>,
     toggle_anim: HashMap<HitId, f32>,
     last_anim_tick: Instant,
     anim_timer_on: bool,
     scan_timer_on: bool,
-    pulse_timer_on: bool,
-    last_seen_stats: StatsSnapshot,
+    idle_trim_timer_on: bool,
 }
 
 impl NativeApp {
@@ -876,7 +878,6 @@ impl NativeApp {
         let config = AppConfig::load();
         let logger = AppLogger::new();
         let elevated = is_elevated();
-        let autostart_enabled = is_windows_autostart_enabled();
 
         if start_silent {
             logger.info("Windows başlangıcı ile sistem tepsisinde sessiz başlatıldı.");
@@ -893,6 +894,8 @@ impl NativeApp {
             block_quic_for_targets: config.block_quic_for_targets,
         };
         let engine = Arc::new(DpiEngine::new(logger.clone(), initial_opts));
+        engine.set_ui_notify_target(hwnd, WM_ENGINE_PULSE);
+        engine.set_ui_state(!start_silent, false);
 
         let active_keys: HashSet<String> = if !config.global_mode && config.auto_attach {
             config
@@ -930,7 +933,8 @@ impl NativeApp {
             scanner: ProcessScanner::new(),
             icons: IconCache::new(),
             elevated,
-            autostart_enabled,
+            autostart_enabled: false,
+            autostart_checked: false,
             active_tab: ActiveTab::Apps,
             include_background: false,
             search_query: String::new(),
@@ -946,17 +950,16 @@ impl NativeApp {
             max_scroll_status: 0,
             mouse_pos: None,
             tracking_mouse: false,
-            hit_zones: Vec::with_capacity(64),
-            hover_anim: HashMap::with_capacity(96),
-            toggle_anim: HashMap::with_capacity(64),
+            focused: !start_silent,
+            hit_zones: Vec::new(),
+            hover_anim: HashMap::new(),
+            toggle_anim: HashMap::new(),
             last_anim_tick: Instant::now(),
             anim_timer_on: false,
             scan_timer_on: false,
-            pulse_timer_on: false,
-            last_seen_stats: StatsSnapshot::default(),
+            idle_trim_timer_on: false,
         };
 
-        app.create_search_edit();
         app.install_tray_icon();
 
         // Restore Global Mode or Auto-Attach targets immediately
@@ -969,15 +972,29 @@ impl NativeApp {
         }
 
         if app.visible {
+            app.ensure_search_edit();
             app.layout_search_edit();
             app.refresh_apps();
             app.sync_background_timers();
+            app.schedule_idle_trim(1200);
         } else {
-            app.layout_search_edit();
             trim_working_set();
+            app.schedule_idle_trim(650);
         }
 
         app
+    }
+
+    fn ensure_autostart_checked(&mut self) {
+        if !self.autostart_checked {
+            self.autostart_enabled = is_windows_autostart_enabled();
+            self.autostart_checked = true;
+        }
+    }
+
+    fn sync_engine_ui_state(&self) {
+        self.engine
+            .set_ui_state(self.visible, self.active_tab == ActiveTab::Status);
     }
 
     #[inline]
@@ -990,7 +1007,10 @@ impl NativeApp {
         logical * (self.dpi as f32 / 96.0)
     }
 
-    fn create_search_edit(&mut self) {
+    fn ensure_search_edit(&mut self) {
+        if !self.search_hwnd.is_null() {
+            return;
+        }
         unsafe {
             let hinst = GetModuleHandleW(std::ptr::null());
             let edit = CreateWindowExW(
@@ -1258,7 +1278,8 @@ impl NativeApp {
         self.request_redraw();
     }
 
-    fn refresh_apps(&mut self) {
+    /// Refreshes the running-application list and returns `true` only when the visible list changed.
+    fn refresh_apps(&mut self) -> bool {
         let mut scanned = self.scanner.scan(self.include_background);
         let mut seen: HashSet<String> = scanned.iter().map(|a| a.key.clone()).collect();
 
@@ -1343,8 +1364,19 @@ impl NativeApp {
                 })
         });
 
-        self.apps = scanned;
-        self.rebuild_filtered_list();
+        let changed = self.apps.len() != scanned.len()
+            || self.apps.iter().zip(scanned.iter()).any(|(a, b)| {
+                a.key != b.key
+                    || a.process_count != b.process_count
+                    || a.has_window != b.has_window
+                    || a.is_favorite != b.is_favorite
+                    || a.is_pinned != b.is_pinned
+            });
+        if changed {
+            self.apps = scanned;
+            self.rebuild_filtered_list();
+        }
+        changed
     }
 
     fn rebuild_filtered_list(&mut self) {
@@ -1392,6 +1424,7 @@ impl NativeApp {
         if !self.visible {
             return;
         }
+        self.cancel_idle_trim();
         if !self.anim_timer_on {
             self.last_anim_tick = Instant::now();
             unsafe {
@@ -1410,11 +1443,37 @@ impl NativeApp {
         }
     }
 
+    fn schedule_idle_trim(&mut self, delay_ms: u32) {
+        unsafe {
+            SetTimer(self.hwnd, TIMER_IDLE_TRIM, delay_ms, None);
+        }
+        self.idle_trim_timer_on = true;
+    }
+
+    fn cancel_idle_trim(&mut self) {
+        if self.idle_trim_timer_on {
+            unsafe {
+                KillTimer(self.hwnd, TIMER_IDLE_TRIM);
+            }
+            self.idle_trim_timer_on = false;
+        }
+    }
+
+    fn on_idle_trim(&mut self) {
+        self.cancel_idle_trim();
+        if !self.anim_timer_on {
+            // DWM retains the composited window surface, so releasing our private DIB
+            // backbuffer while idle frees 1-2.5 MB with zero visual flicker.
+            self.canvas.release();
+            trim_working_set();
+        }
+    }
+
     fn sync_background_timers(&mut self) {
-        let want_scan = self.visible && self.active_tab == ActiveTab::Apps;
+        let want_scan = self.visible && self.focused && self.active_tab == ActiveTab::Apps;
         if want_scan && !self.scan_timer_on {
             unsafe {
-                SetTimer(self.hwnd, TIMER_SCAN, 4000, None);
+                SetTimer(self.hwnd, TIMER_SCAN, 6000, None);
             }
             self.scan_timer_on = true;
         } else if !want_scan && self.scan_timer_on {
@@ -1422,19 +1481,6 @@ impl NativeApp {
                 KillTimer(self.hwnd, TIMER_SCAN);
             }
             self.scan_timer_on = false;
-        }
-
-        let want_pulse = self.visible && self.engine.is_running();
-        if want_pulse && !self.pulse_timer_on {
-            unsafe {
-                SetTimer(self.hwnd, TIMER_PULSE, 280, None);
-            }
-            self.pulse_timer_on = true;
-        } else if !want_pulse && self.pulse_timer_on {
-            unsafe {
-                KillTimer(self.hwnd, TIMER_PULSE);
-            }
-            self.pulse_timer_on = false;
         }
     }
 
@@ -1446,26 +1492,45 @@ impl NativeApp {
             }
             self.scan_timer_on = false;
         }
-        if self.pulse_timer_on {
-            unsafe {
-                KillTimer(self.hwnd, TIMER_PULSE);
-            }
-            self.pulse_timer_on = false;
-        }
+        self.cancel_idle_trim();
+    }
+
+    fn release_hidden_ui_memory(&mut self) {
+        self.canvas.release();
+        self.icons.clear();
+        self.scanner.clear();
+        self.apps.clear();
+        self.apps.shrink_to_fit();
+        self.filtered_indices.clear();
+        self.filtered_indices.shrink_to_fit();
+        self.hit_zones.clear();
+        self.hit_zones.shrink_to_fit();
+        self.hover_anim.clear();
+        self.hover_anim.shrink_to_fit();
+        self.toggle_anim.clear();
+        self.toggle_anim.shrink_to_fit();
     }
 
     fn hide_to_tray(&mut self) {
         self.visible = false;
+        self.focused = false;
         self.mouse_pos = None;
         self.tracking_mouse = false;
+        self.sync_engine_ui_state();
         self.stop_all_timers();
-        self.canvas.release();
+        self.release_hidden_ui_memory();
         hide_window(self.hwnd);
         trim_working_set();
+        // Final one-shot trim after Windows finishes delivering post-hide messages
+        self.schedule_idle_trim(650);
     }
 
     fn show_from_tray(&mut self) {
+        self.cancel_idle_trim();
         self.visible = true;
+        self.focused = true;
+        self.sync_engine_ui_state();
+        self.ensure_search_edit();
         self.refresh_apps();
         restore_window(self.hwnd);
         apply_dark_titlebar(self.hwnd);
@@ -1546,6 +1611,7 @@ impl NativeApp {
 
         if !any_moving {
             self.stop_anim_timer();
+            self.schedule_idle_trim(1000);
         }
     }
 
@@ -1620,6 +1686,9 @@ impl NativeApp {
             }
 
             EndPaint(self.hwnd, &ps);
+        }
+        if !self.anim_timer_on && !self.idle_trim_timer_on {
+            self.schedule_idle_trim(1000);
         }
     }
 
@@ -1919,7 +1988,7 @@ impl NativeApp {
             let icon_sz = self.s(18);
             let icon_x = self.s(19);
             let icon_y = ry + (row_h - icon_sz) / 2;
-            if let Some(hicon) = self.icons.get_or_load(&app.key, &app.exe_path) {
+            if let Some(hicon) = self.icons.get_or_load(&app.key, &app.exe_path, icon_sz) {
                 self.canvas.draw_icon(hicon, icon_x, icon_y, icon_sz);
             } else {
                 let init = app
@@ -2511,6 +2580,8 @@ impl NativeApp {
             HitId::NavApps => {
                 if self.active_tab != ActiveTab::Apps {
                     self.active_tab = ActiveTab::Apps;
+                    self.sync_engine_ui_state();
+                    self.ensure_search_edit();
                     self.layout_search_edit();
                     self.refresh_apps();
                     self.sync_background_timers();
@@ -2520,6 +2591,8 @@ impl NativeApp {
             HitId::NavStatus => {
                 if self.active_tab != ActiveTab::Status {
                     self.active_tab = ActiveTab::Status;
+                    self.sync_engine_ui_state();
+                    self.ensure_autostart_checked();
                     self.layout_search_edit();
                     self.sync_background_timers();
                     self.ensure_anim_timer();
@@ -2672,10 +2745,24 @@ impl NativeApp {
 
             match selected {
                 TRAY_CMD_OPEN => self.show_from_tray(),
-                TRAY_CMD_GLOBAL => self.toggle_global(),
-                TRAY_CMD_STOP => self.stop_all_dpi(),
+                TRAY_CMD_GLOBAL => {
+                    self.toggle_global();
+                    if !self.visible {
+                        self.schedule_idle_trim(650);
+                    }
+                }
+                TRAY_CMD_STOP => {
+                    self.stop_all_dpi();
+                    if !self.visible {
+                        self.schedule_idle_trim(650);
+                    }
+                }
                 TRAY_CMD_QUIT => self.quit_app(),
-                _ => {}
+                _ => {
+                    if !self.visible {
+                        self.schedule_idle_trim(650);
+                    }
+                }
             }
         }
     }
@@ -2822,19 +2909,38 @@ unsafe extern "system" fn main_wnd_proc(
                 app.paint();
                 0
             }
+            WM_ACTIVATE => {
+                let active = (wparam & 0xFFFF) != 0;
+                app.focused = active;
+                app.sync_background_timers();
+                if active {
+                    if app.visible && app.active_tab == ActiveTab::Apps && app.refresh_apps() {
+                        app.request_redraw();
+                    }
+                } else if app.visible && !app.anim_timer_on {
+                    app.schedule_idle_trim(600);
+                }
+                0
+            }
             WM_SIZE => {
                 let state = wparam as u32;
                 if state == SIZE_MINIMIZED {
                     app.visible = false;
+                    app.focused = false;
+                    app.sync_engine_ui_state();
                     app.stop_all_timers();
-                    app.canvas.release();
+                    app.release_hidden_ui_memory();
                     trim_working_set();
+                    app.schedule_idle_trim(650);
                 } else {
                     app.client_w = (lparam & 0xFFFF) as i16 as i32;
                     app.client_h = ((lparam >> 16) & 0xFFFF) as i16 as i32;
                     if IsWindowVisible(hwnd) != 0 {
                         let was_hidden = !app.visible;
                         app.visible = true;
+                        app.focused = true;
+                        app.sync_engine_ui_state();
+                        app.ensure_search_edit();
                         app.layout_search_edit();
                         if was_hidden {
                             app.refresh_apps();
@@ -2856,6 +2962,7 @@ unsafe extern "system" fn main_wnd_proc(
                 if new_dpi > 0 && new_dpi != app.dpi {
                     app.dpi = new_dpi;
                     app.fonts = FontSet::create(new_dpi);
+                    app.icons.clear();
                     if !app.search_hwnd.is_null() {
                         SendMessageW(app.search_hwnd, WM_SETFONT, app.fonts.ui_med as WPARAM, 1);
                     }
@@ -2965,26 +3072,27 @@ unsafe extern "system" fn main_wnd_proc(
                 match wparam {
                     TIMER_ANIM => app.tick_animations(),
                     TIMER_SCAN => {
-                        if app.visible && app.active_tab == ActiveTab::Apps {
-                            app.refresh_apps();
-                            app.request_redraw();
+                        if app.visible && app.focused && app.active_tab == ActiveTab::Apps {
+                            if app.refresh_apps() {
+                                app.request_redraw();
+                            } else if !app.anim_timer_on {
+                                trim_working_set();
+                            }
                         }
                     }
-                    TIMER_PULSE if app.visible && app.engine.is_running() => {
-                        let s = app.engine.stats();
-                        let changed = s.dpi_bypassed != app.last_seen_stats.dpi_bypassed
-                            || s.dns_redirected != app.last_seen_stats.dns_redirected
-                            || s.quic_dropped != app.last_seen_stats.quic_dropped
-                            || s.passthrough != app.last_seen_stats.passthrough;
-                        if changed {
-                            app.last_seen_stats = s;
-                            app.request_redraw();
-                        }
-                        if app.engine.global_pulse() > 0.005 {
-                            app.ensure_anim_timer();
-                        }
-                    }
+                    TIMER_IDLE_TRIM => app.on_idle_trim(),
                     _ => {}
+                }
+                0
+            }
+            WM_ENGINE_PULSE => {
+                if app.visible {
+                    let is_pulse = wparam != 0;
+                    if is_pulse {
+                        app.ensure_anim_timer();
+                    } else {
+                        app.request_redraw();
+                    }
                 }
                 0
             }
