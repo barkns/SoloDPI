@@ -10,8 +10,8 @@ Resmi Release paketlerindeki `SoloDPI.exe` dosyası geliştiricinin kişisel bil
 - **Tarayıcıdan (komut yazmadan) kontrol:** [github.com/barkns/SoloDPI/attestations](https://github.com/barkns/SoloDPI/attestations) sayfasından her sürümün imzalı derleme kaydını görebilirsiniz.
 - **Komut satırından kriptografik doğrulama** (GitHub CLI yoksa `winget install GitHub.Cli`):
   ```powershell
+  gh attestation verify SoloDPI-v0.4.0-Setup.exe --repo barkns/SoloDPI
   gh attestation verify SoloDPI.exe --repo barkns/SoloDPI
-  gh attestation verify SoloDPI-v0.3.1-win64.zip --repo barkns/SoloDPI
   ```
 Doğrulama başarılı olduğunda, elinizdeki dosyanın bu repodaki herkese açık kaynak koddan, GitHub sunucularında hiçbir müdahale olmadan üretildiği matematiksel olarak kanıtlanır.
 
@@ -56,8 +56,8 @@ Never rely on "trust me" claims for Windows executables. SoloDPI provides verifi
    - Inspect in browser: [github.com/barkns/SoloDPI/attestations](https://github.com/barkns/SoloDPI/attestations)
    - Verify locally via CLI (`winget install GitHub.Cli`):
      ```powershell
+     gh attestation verify SoloDPI-v0.4.0-Setup.exe --repo barkns/SoloDPI
      gh attestation verify SoloDPI.exe --repo barkns/SoloDPI
-     gh attestation verify SoloDPI-v0.3.1-win64.zip --repo barkns/SoloDPI
      ```
 2. **SHA-256 Checksums:** Every release includes `SHA256SUMS.txt`. Verify locally via `Get-FileHash`.
 3. **Officially Signed `WinDivert64.sys`:** Verify via `Get-AuthenticodeSignature WinDivert64.sys` (`Status: Valid`), or replace it directly with fresh files from [reqrypt.org/windivert.html](https://reqrypt.org/windivert.html).

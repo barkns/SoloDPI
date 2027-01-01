@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.4.0] — 2027-01-01
+
+### 🇹🇷 Yama Notları
+- **Tek Dosya Windows Kurulumu (`SoloDPI-v0.4.0-Setup.exe`):** Artık ZIP ayıklamaya gerek yok. Yerel koyu temalı (Inno Setup 6 `modern dark`) kurulum sihirbazıyla istediğiniz klasöre kurun (varsayılan `C:\Program Files\SoloDPI`), Başlat Menüsü / Masaüstü kısayollarını otomatik oluşturun ve istediğinizde Windows **Ayarlar → Uygulamalar** altından tek tıkla kaldırın.
+- **Akıllı Ayar & Günlük Saklama (`%APPDATA%\SoloDPI`):** Kurulumlu sürümde ayarlarınız (`solodpi.config.json`) ve günlükleriniz `%APPDATA%\SoloDPI` altında saklanır; sürüm güncellemelerinde sık kullanılanlarınız ve seçili uygulamalarınız silinmez. Taşınabilir ZIP sürümü ise tam taşınabilir kalır.
+- **Kriptografik Doğrulama:** `SoloDPI-v0.4.0-Setup.exe`, `SoloDPI-v0.4.0-portable-win64.zip` ve `SoloDPI.exe` doğrudan GitHub sunucularında derlenip Sigstore ile mühürlenir; kurulum betiği ([`installer/SoloDPI.iss`](installer/SoloDPI.iss)) sıfır gizli Pascal koduyla tamamen açıktır.
+
+### 🇬🇧 Patch Notes
+- **Single-EXE Windows Setup Installer (`SoloDPI-v0.4.0-Setup.exe`):** Native dark-mode Inno Setup 6 installer (`WizardStyle=modern dark`) with custom directory picker (default `C:\Program Files\SoloDPI`), Start Menu / Desktop / optional silent-logon tasks, and clean Windows **Settings → Apps** uninstaller (stops SoloDPI & removes scheduled task cleanly).
+- **Smart Installed vs. Portable Data Path:** Installed copies store config and logs in `%APPDATA%\SoloDPI` so upgrades preserve favorites and selected apps; portable ZIP copies keep everything next to `SoloDPI.exe`.
+- **Full Sigstore Provenance:** `SoloDPI-v0.4.0-Setup.exe`, `SoloDPI-v0.4.0-portable-win64.zip`, and `SoloDPI.exe` are built and attested on GitHub Actions with `SHA256SUMS.txt`.
+
+---
+
 ## [v0.3.1] — 2027-01-01
 
 ### 🇹🇷 Yama Notları

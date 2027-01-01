@@ -31,3 +31,14 @@ $distDir = Join-Path $projDir "dist"
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 Copy-Item (Join-Path $projDir "target\release\SoloDPI.exe") (Join-Path $distDir "SoloDPI.exe") -Force
 Write-Host "Ready: $distDir\SoloDPI.exe" -ForegroundColor White
+
+$iscc = @(
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+    (Get-Command iscc -ErrorAction SilentlyContinue).Source
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+if ($iscc -and (Test-Path (Join-Path $distDir "WinDivert.dll")) -and (Test-Path (Join-Path $distDir "WinDivert64.sys"))) {
+    Write-Host "Building SoloDPI Setup installer..." -ForegroundColor Gray
+    & $iscc (Join-Path $projDir "installer\SoloDPI.iss")
+}

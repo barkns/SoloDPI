@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%C4%B0ndir%20%2F%20Download%20SoloDPI%20(Windows%20x64)-622%20KB-eaeaea?style=for-the-badge&labelColor=111111" alt="Download SoloDPI"></a>
+  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%C4%B0ndir%20%2F%20Download%20SoloDPI%20Setup-Windows%20x64-eaeaea?style=for-the-badge&labelColor=111111" alt="Download SoloDPI Setup"></a>
 </p>
 
 <p>
@@ -114,11 +114,11 @@ flowchart LR
 
 ### Kurulum ve Çalıştırma
 
-#### Hazır Sürüm (Önerilen)
-1. [**Releases**](https://github.com/barkns/SoloDPI/releases/latest) sayfasından son sürüm `SoloDPI-v*-win64.zip` dosyasını indirin.
-2. ZIP içeriğini kalıcı bir klasöre çıkarın (`SoloDPI.exe`, `WinDivert.dll` ve `WinDivert64.sys` aynı klasörde olmalıdır).
-3. `SoloDPI.exe` dosyasına çift tıklayın (WinDivert çekirdek sürücüsü için Yönetici izni ister).
-4. Listeden DPI'ya bağlamak istediğiniz uygulamaları açın — hepsi bu.
+#### Tek Dosya Kurulum — Setup (Önerilen)
+1. [**Releases**](https://github.com/barkns/SoloDPI/releases/latest) sayfasından **`SoloDPI-v0.4.0-Setup.exe`** dosyasını indirin.
+2. Kurulum sihirbazını çalıştırın, istediğiniz klasörü seçin (varsayılan `C:\Program Files\SoloDPI`), isterseniz masaüstü kısayolu ve sessiz başlangıç seçeneklerini işaretleyip **Kur** deyin.
+3. Gerekli tüm dosyalar (`SoloDPI.exe`, resmi imzalı `WinDivert.dll` / `WinDivert64.sys`) otomatik kurulur; istediğiniz zaman Windows **Ayarlar → Uygulamalar** altından tek tıkla temizce kaldırabilirsiniz.
+4. *(İsteğe bağlı)* Kurulumsuz klasör isteyenler için aynı Release sayfasında **`SoloDPI-v0.4.0-portable-win64.zip`** taşınabilir paketi de bulunur.
 
 > **Önemli:** Bilgisayarınızda daha önce kurulu bir GoodbyeDPI Windows servisi varsa çakışma olmaması için önce eski servisi (`service_remove.cmd`) kaldırın.
 
@@ -140,7 +140,7 @@ Derlenen çalıştırılabilir dosya `dist\SoloDPI.exe` konumuna üretilir. Yan�
 
 | Kanıt Katmanı | Nasıl Doğrularsınız? | Ne Kanıtlar? |
 |---|---|---|
-| **1. GitHub Sunucularında Derleme + Sigstore İmzası** | `gh attestation verify SoloDPI.exe --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | `SoloDPI.exe` şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında bu kaynak koddan derlenip kriptografik olarak mühürlenmiştir. |
+| **1. GitHub Sunucularında Derleme + Sigstore İmzası** | `gh attestation verify SoloDPI-v0.4.0-Setup.exe --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | Hem `SoloDPI-Setup.exe` hem `SoloDPI.exe` şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında bu kaynak koddan derlenip kriptografik olarak mühürlenmiştir. |
 | **2. SHA-256 Bütünlük Dosyası** | `Get-FileHash SoloDPI.exe -Algorithm SHA256` | İndirdiğiniz dosyanın Release sayfasındaki `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu doğrular. |
 | **3. Resmi İmzalı `WinDivert64.sys`** | `Get-AuthenticodeSignature WinDivert64.sys` | Sürücü dosyası doğrudan resmi [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) paketinden SHA-256 kontrolüyle alınır ve geçerli dijital imzaya (`Valid`) sahiptir. İsterseniz silip `reqrypt.org`'dan kendiniz indirip koyabilirsiniz. |
 | **4. Yalnızca 3 Bağımlılık · Sıfır Telemetri** | [`Cargo.toml`](Cargo.toml) dosyasını inceleyin | Yalnızca `windows-sys`, `serde`, `serde_json` kullanılır. Tek bir HTTP istemcisi, analitik, şifreleyici veya paketleyici (`UPX`) yoktur. |
@@ -233,11 +233,11 @@ flowchart LR
 
 ### Quick Start & Building from Source
 
-#### Prebuilt Release
-1. Download the latest `SoloDPI-v*-win64.zip` from [**Releases**](https://github.com/barkns/SoloDPI/releases/latest).
-2. Extract all files (`SoloDPI.exe`, `WinDivert.dll`, `WinDivert64.sys`) into a folder.
-3. Run `SoloDPI.exe` (UAC prompt is required to load the WinDivert kernel driver).
-4. Flip the switch next to any app you want routed through DPI.
+#### Single-EXE Windows Installer (Recommended)
+1. Download **`SoloDPI-v0.4.0-Setup.exe`** from [**Releases**](https://github.com/barkns/SoloDPI/releases/latest).
+2. Run the native dark-mode setup wizard, choose your preferred install folder (default `C:\Program Files\SoloDPI`), and click **Install** (`SoloDPI.exe`, `WinDivert.dll`, `WinDivert64.sys`, Start Menu & optional Desktop/Logon shortcuts are configured automatically).
+3. Uninstall cleanly anytime from Windows **Settings → Apps**.
+4. *(Optional)* A zero-install **`SoloDPI-v0.4.0-portable-win64.zip`** portable archive is also available on the same release page.
 
 #### Build from Source
 Requirements: **Windows 10/11 (x64)**, **Rust toolchain (MSVC)**, **Visual Studio C++ Build Tools**.
@@ -259,9 +259,9 @@ cargo test
 
 Don't take *"it's virus-free"* on faith. Every SoloDPI release is independently and cryptographically verifiable (full guide in [`SECURITY.md`](SECURITY.md)):
 
-- **GitHub Actions + Sigstore Build Provenance:** Official releases are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and cryptographically attested with Sigstore. Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
+- **GitHub Actions + Sigstore Build Provenance:** Official releases (`SoloDPI-Setup.exe`, portable ZIP, and `SoloDPI.exe`) are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and cryptographically attested with Sigstore. Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
   ```powershell
-  gh attestation verify SoloDPI.exe --repo barkns/SoloDPI
+  gh attestation verify SoloDPI-v0.4.0-Setup.exe --repo barkns/SoloDPI
   ```
 - **SHA-256 Checksums (`SHA256SUMS.txt`):** Published alongside every release so you can verify file integrity via `Get-FileHash`.
 - **Official Digitally Signed `WinDivert64.sys`:** Downloaded directly from [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) with SHA-256 verification and valid kernel signature (`Get-AuthenticodeSignature WinDivert64.sys`). You can also drop in your own copy from `reqrypt.org`.

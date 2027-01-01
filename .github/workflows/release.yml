@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and attest (e.g. v0.3.0)"
+        description: "Release tag to build and attest (e.g. v0.4.0)"
         required: true
         type: string
 
@@ -29,7 +29,9 @@ jobs:
           } else {
             $tag = "${{ github.ref_name }}"
           }
+          $ver = $tag.TrimStart('v')
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "ver=$ver" >> $env:GITHUB_OUTPUT
 
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -65,17 +67,33 @@ jobs:
           RUSTFLAGS: "--remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=C:\\Users\\runneradmin=/build"
         run: cargo build --release --locked
 
-      - name: Package portable release & SHA256SUMS.txt
+      - name: Build single-EXE Windows Setup installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.ver }}"
+          Copy-Item -Force "target\release\SoloDPI.exe" "dist\SoloDPI.exe"
+          Copy-Item -Force "LICENSE" "dist\LICENSE"
+          choco install innosetup --yes --no-progress
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found after Inno Setup install" }
+          & $iscc "/DAppVersion=$ver" '/DDistDir=..\dist' "installer\SoloDPI.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+
+      - name: Package portable ZIP & SHA256SUMS.txt
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
-          Copy-Item -Force "target\release\SoloDPI.exe" "dist\SoloDPI.exe"
-          Copy-Item -Force "LICENSE" "dist\LICENSE"
-          $zipPath = "dist\SoloDPI-$tag-win64.zip"
-          Compress-Archive -Path "dist\SoloDPI.exe","dist\WinDivert.dll","dist\WinDivert64.sys","dist\LICENSE" -DestinationPath $zipPath -Force
+          $ver = "${{ steps.meta.outputs.ver }}"
+          $setupName = "SoloDPI-v$ver-Setup.exe"
+          $zipName = "SoloDPI-$tag-portable-win64.zip"
+          Compress-Archive -Path "dist\SoloDPI.exe","dist\WinDivert.dll","dist\WinDivert64.sys","dist\LICENSE" -DestinationPath "dist\$zipName" -Force
 
           $lines = @()
-          foreach ($f in @("SoloDPI.exe","WinDivert.dll","WinDivert64.sys","SoloDPI-$tag-win64.zip")) {
+          foreach ($f in @($setupName,$zipName,"SoloDPI.exe","WinDivert.dll","WinDivert64.sys")) {
             $h = (Get-FileHash "dist\$f" -Algorithm SHA256).Hash
             $lines += "$h  $f"
           }
@@ -86,8 +104,9 @@ jobs:
         uses: actions/attest-build-provenance@v3
         with:
           subject-path: |
+            dist/SoloDPI-v${{ steps.meta.outputs.ver }}-Setup.exe
+            dist/SoloDPI-${{ steps.meta.outputs.tag }}-portable-win64.zip
             dist/SoloDPI.exe
-            dist/SoloDPI-${{ steps.meta.outputs.tag }}-win64.zip
 
       - name: Upload verified assets to GitHub Release
         env:
@@ -95,11 +114,13 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
-          $zip = "dist\SoloDPI-$tag-win64.zip"
+          $ver = "${{ steps.meta.outputs.ver }}"
+          $setup = "dist\SoloDPI-v$ver-Setup.exe"
+          $zip = "dist\SoloDPI-$tag-portable-win64.zip"
           $sums = "dist\SHA256SUMS.txt"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip $sums --clobber
+            gh release upload $tag $setup $zip $sums --clobber
           } else {
-            gh release create $tag $zip $sums --title "SoloDPI $tag" --generate-notes
+            gh release create $tag $setup $zip $sums --title "SoloDPI $tag" --generate-notes
           }

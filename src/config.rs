@@ -104,12 +104,34 @@ impl Default for AppConfig {
     }
 }
 
+/// Returns the active data directory for config and logs.
+/// Installed copies (detected by Inno Setup's `unins000.exe` next to `SoloDPI.exe`)
+/// store user data under `%APPDATA%\SoloDPI` so upgrades never wipe preferences;
+/// portable copies keep everything alongside `SoloDPI.exe`.
+pub fn app_data_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        return resolve_data_dir(dir, std::env::var("APPDATA").ok().as_deref());
+    }
+    PathBuf::from(".")
+}
+
+fn resolve_data_dir(exe_dir: &std::path::Path, appdata_env: Option<&str>) -> PathBuf {
+    if exe_dir.join("unins000.exe").exists()
+        && let Some(appdata) = appdata_env
+        && !appdata.trim().is_empty()
+    {
+        let dir = PathBuf::from(appdata).join("SoloDPI");
+        let _ = std::fs::create_dir_all(&dir);
+        return dir;
+    }
+    exe_dir.to_path_buf()
+}
+
 impl AppConfig {
     pub fn config_path() -> PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("solodpi.config.json")))
-            .unwrap_or_else(|| PathBuf::from("solodpi.config.json"))
+        app_data_dir().join("solodpi.config.json")
     }
 
     pub fn load() -> Self {
@@ -124,8 +146,34 @@ impl AppConfig {
 
     pub fn save(&self) {
         let path = Self::config_path();
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
         if let Ok(json) = serde_json::to_string_pretty(self) {
             let _ = std::fs::write(path, json);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_dir_switches_between_portable_and_installed() {
+        let base = std::env::temp_dir().join("solodpi_test_datadir");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        // Portable mode: no unins000.exe -> stays in exe directory
+        assert_eq!(resolve_data_dir(&base, Some(r"C:\FakeAppData")), base);
+
+        // Installed mode: unins000.exe present -> uses %APPDATA%\SoloDPI
+        let fake_appdata = base.join("roaming");
+        std::fs::write(base.join("unins000.exe"), b"").unwrap();
+        let got = resolve_data_dir(&base, Some(&fake_appdata.display().to_string()));
+        assert_eq!(got, fake_appdata.join("SoloDPI"));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

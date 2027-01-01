@@ -105,8 +105,5 @@ fn local_system_time() -> SYSTEMTIME {
 }
 
 pub fn default_log_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join("logs")))
-        .unwrap_or_else(|| PathBuf::from("logs"))
+    crate::config::app_data_dir().join("logs")
 }
