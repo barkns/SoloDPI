@@ -83,16 +83,14 @@ jobs:
           & $iscc "/DAppVersion=$ver" '/DDistDir=..\dist' "installer\SoloDPI.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 
-      - name: Build native Microsoft MSI installer (WiX Toolset)
+      - name: Build native Microsoft MSI installer (WiX Toolset v5)
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.ver }}"
-          dotnet tool install --global wix
+          dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { throw "dotnet tool install wix failed ($LASTEXITCODE)" }
           $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
-          $wixVer = ((wix --version) -split '\+')[0].Trim()
-          Write-Host "Using WiX Toolset $wixVer"
-          wix extension add --global "WixToolset.UI.wixext/$wixVer"
+          wix extension add --global WixToolset.UI.wixext/5.0.2
           if ($LASTEXITCODE -ne 0) { throw "wix extension add failed ($LASTEXITCODE)" }
           wix build -arch x64 -ext WixToolset.UI.wixext `
             -d "AppVersion=$ver" `
