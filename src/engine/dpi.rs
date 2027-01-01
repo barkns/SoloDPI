@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, ToSocketAddrs, UdpSocket};
 use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -79,12 +79,13 @@ impl EngineStats {
     pub fn record_pulse(&self, matched_key: &str) {
         let now = self.now_ms();
         self.global_last_pulse_ms.store(now, Ordering::Release);
-        if matched_key != "__global__" && matched_key != "__test__" {
-            if let Ok(mut map) = self.app_pulse_ms.write() {
-                map.insert(matched_key.to_string(), now);
-                if let Some(name) = extract_exe_name(matched_key) {
-                    map.insert(name.to_string(), now);
-                }
+        if matched_key != "__global__"
+            && matched_key != "__test__"
+            && let Ok(mut map) = self.app_pulse_ms.write()
+        {
+            map.insert(matched_key.to_string(), now);
+            if let Some(name) = extract_exe_name(matched_key) {
+                map.insert(name.to_string(), now);
             }
         }
     }
@@ -224,21 +225,37 @@ impl DpiEngine {
 
     pub fn run_reachability_test(&self) -> ReachabilityResult {
         let dpi_active = self.is_running();
+        let use_yandex_dns = self
+            .options
+            .lock()
+            .map(|o| o.dns_redir_enabled)
+            .unwrap_or(true);
 
         let dns_start = Instant::now();
-        let resolved_ip = match resolve_a_via_yandex("discord.com") {
-            Ok(ip) => ip,
-            Err(e) => {
-                return ReachabilityResult {
-                    ok: false,
-                    summary: format!("DNS hatası (77.88.8.8:1253): {e}"),
-                };
+        let target_addr = if use_yandex_dns {
+            match resolve_a_via_yandex("discord.com") {
+                Ok(ip) => SocketAddr::V4(SocketAddrV4::new(ip, 443)),
+                Err(e) => {
+                    return ReachabilityResult {
+                        ok: false,
+                        summary: format!("DNS hatası (77.88.8.8:1253): {e}"),
+                    };
+                }
+            }
+        } else {
+            match ("discord.com", 443).to_socket_addrs().ok().and_then(|mut it| it.next()) {
+                Some(addr) => addr,
+                None => {
+                    return ReachabilityResult {
+                        ok: false,
+                        summary: "Sistem DNS çözümlemesi başarısız (discord.com)".to_string(),
+                    };
+                }
             }
         };
         let dns_ms = dns_start.elapsed().as_millis();
 
         let tls_start = Instant::now();
-        let target_addr = SocketAddr::V4(SocketAddrV4::new(resolved_ip, 443));
         let mut stream = match TcpStream::connect_timeout(&target_addr, Duration::from_secs(3)) {
             Ok(s) => s,
             Err(_) => {
@@ -257,12 +274,10 @@ impl DpiEngine {
         }
 
         let hello = build_fake_tls_client_hello("discord.com");
-        let write_res = stream.write_all(&hello);
         let mut resp = [0u8; 6];
-        let read_res = if write_res.is_ok() {
-            stream.read(&mut resp)
-        } else {
-            Err(write_res.unwrap_err())
+        let read_res = match stream.write_all(&hello) {
+            Ok(()) => stream.read(&mut resp),
+            Err(e) => Err(e),
         };
 
         self.tracker.set_test_local_port(0);
@@ -685,23 +700,22 @@ fn network_loop(
             if addr.outbound() && dst_port == 443 && opts.block_quic_for_targets {
                 let is_quic_initial =
                     pkt_len > payload_start && (pkt[payload_start] & 0x80) != 0;
-                if is_quic_initial {
-                    if let Some(matched_key) =
+                if is_quic_initial
+                    && let Some(matched_key) =
                         tracker.match_target_flow(PROTO_UDP, src_port, dst_port)
+                {
+                    if let Some(icmp_len) =
+                        build_icmp_port_unreachable(pkt, ip_hdr_len, is_ipv6, &mut icmp_buf)
                     {
-                        if let Some(icmp_len) =
-                            build_icmp_port_unreachable(pkt, ip_hdr_len, is_ipv6, &mut icmp_buf)
-                        {
-                            let mut icmp_addr = addr;
-                            icmp_addr.set_outbound(false);
-                            icmp_addr.clear_checksum_flags();
-                            api.calc_checksums(&mut icmp_buf[..icmp_len], &mut icmp_addr, 0);
-                            let _ = api.send(handle, &icmp_buf[..icmp_len], &icmp_addr);
-                        }
-                        stats.quic_dropped.fetch_add(1, Ordering::Relaxed);
-                        stats.record_pulse(&matched_key);
-                        continue;
+                        let mut icmp_addr = addr;
+                        icmp_addr.set_outbound(false);
+                        icmp_addr.clear_checksum_flags();
+                        api.calc_checksums(&mut icmp_buf[..icmp_len], &mut icmp_addr, 0);
+                        let _ = api.send(handle, &icmp_buf[..icmp_len], &icmp_addr);
                     }
+                    stats.quic_dropped.fetch_add(1, Ordering::Relaxed);
+                    stats.record_pulse(&matched_key);
+                    continue;
                 }
                 stats.passthrough.fetch_add(1, Ordering::Relaxed);
                 let _ = api.send(handle, pkt, &addr);
@@ -759,7 +773,10 @@ fn network_loop(
                 continue;
             }
 
-            if !addr.outbound() && src_port == DNS_V4_PORT && opts.dns_redir_enabled {
+            if !addr.outbound()
+                && opts.dns_redir_enabled
+                && ((!is_ipv6 && src_port == DNS_V4_PORT) || (is_ipv6 && src_port == DNS_V6_PORT))
+            {
                 if !is_ipv6 && pkt[12..16] == DNS_V4_ADDR {
                     if let Some(orig) = dns_v4_map.get(&dst_port) {
                         pkt[12..16].copy_from_slice(&orig.dst_ip);
@@ -767,13 +784,14 @@ fn network_loop(
                         addr.clear_checksum_flags();
                         api.calc_checksums(pkt, &mut addr, 0);
                     }
-                } else if is_ipv6 && pkt[8..24] == DNS_V6_ADDR {
-                    if let Some(orig) = dns_v6_map.get(&dst_port) {
-                        pkt[8..24].copy_from_slice(&orig.dst_ip);
-                        pkt[ip_hdr_len..ip_hdr_len + 2].copy_from_slice(&53u16.to_be_bytes());
-                        addr.clear_checksum_flags();
-                        api.calc_checksums(pkt, &mut addr, 0);
-                    }
+                } else if is_ipv6
+                    && pkt[8..24] == DNS_V6_ADDR
+                    && let Some(orig) = dns_v6_map.get(&dst_port)
+                {
+                    pkt[8..24].copy_from_slice(&orig.dst_ip);
+                    pkt[ip_hdr_len..ip_hdr_len + 2].copy_from_slice(&53u16.to_be_bytes());
+                    addr.clear_checksum_flags();
+                    api.calc_checksums(pkt, &mut addr, 0);
                 }
                 let _ = api.send(handle, pkt, &addr);
                 continue;
@@ -1341,8 +1359,11 @@ pub fn flush_windows_dns_cache() {
         if module.is_null() {
             return;
         }
-        if let Some(sym) = GetProcAddress(module, b"DnsFlushResolverCache\0".as_ptr()) {
-            let flush: FnDnsFlushResolverCache = std::mem::transmute(sym);
+        if let Some(sym) = GetProcAddress(module, c"DnsFlushResolverCache".as_ptr().cast()) {
+            let flush: FnDnsFlushResolverCache =
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, FnDnsFlushResolverCache>(
+                    sym,
+                );
             let _ = flush();
         }
         FreeLibrary(module);
@@ -1531,9 +1552,10 @@ mod tests {
         unsafe {
             let m = LoadLibraryW(wide.as_ptr());
             assert!(!m.is_null(), "Failed to load dist/WinDivert.dll");
-            let sym = GetProcAddress(m, b"WinDivertHelperCompileFilter\0".as_ptr())
+            let sym = GetProcAddress(m, c"WinDivertHelperCompileFilter".as_ptr().cast())
                 .expect("WinDivertHelperCompileFilter missing");
-            let compile: FnCompile = std::mem::transmute(sym);
+            let compile: FnCompile =
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, FnCompile>(sym);
 
             let mut filters = vec![(WINDIVERT_LAYER_FLOW, "true".to_string())];
             for profile in DpiProfile::ALL {

@@ -174,7 +174,9 @@ impl WinDivertApi {
             ($name:literal, $ty:ty) => {{
                 let ptr = unsafe { GetProcAddress(module, concat!($name, "\0").as_ptr()) };
                 match ptr {
-                    Some(f) => unsafe { std::mem::transmute::<_, $ty>(f) },
+                    Some(f) => unsafe {
+                        std::mem::transmute::<unsafe extern "system" fn() -> isize, $ty>(f)
+                    },
                     None => {
                         unsafe { FreeLibrary(module) };
                         return Err(format!(
@@ -339,11 +341,11 @@ impl Drop for WinDivertApi {
 
 fn candidate_dll_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            paths.push(dir.join("WinDivert.dll"));
-            paths.push(dir.join("x86_64").join("WinDivert.dll"));
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        paths.push(dir.join("WinDivert.dll"));
+        paths.push(dir.join("x86_64").join("WinDivert.dll"));
     }
     if let Ok(cwd) = std::env::current_dir() {
         paths.push(cwd.join("WinDivert.dll"));

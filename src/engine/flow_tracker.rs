@@ -120,7 +120,7 @@ impl FlowTracker {
         if let Ok(mut guard) = self.inner.write() {
             guard.targets = new_filter;
             let targets_clone = guard.targets.clone();
-            for (_pid, (path, is_target)) in guard.pid_cache.iter_mut() {
+            for (path, is_target) in guard.pid_cache.values_mut() {
                 *is_target = targets_clone.matches_path(path);
             }
         }

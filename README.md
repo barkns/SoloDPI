@@ -4,29 +4,36 @@
 
 # SoloDPI
 
-**Uygulama bazlı, sıfır ping artışlı, ultra-hafif Windows DPI yönlendirici.**  
-**Per-application, zero-latency, native Rust DPI bypass utility for Windows.**
+**Sadece Discord'un engelini aç. Oyunlarına, pingine, bilgisayarına dokunma.**  
+**Unblock only the apps you pick. Leave your games, ping, and system untouched.**
 
 <p>
-  <a href="https://github.com/barkns/SoloDPI/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/barkns/SoloDPI/ci.yml?style=flat-square&label=CI%20Build&labelColor=222222&color=2e7d32" alt="CI Status"></a>
-  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/github/v/release/barkns/SoloDPI?style=flat-square&label=Release&labelColor=222222&color=111111" alt="Latest Release"></a>
-  <a href="https://github.com/barkns/SoloDPI/attestations"><img src="https://img.shields.io/badge/provenance-Sigstore%20Attested-111111?style=flat-square&labelColor=222222" alt="Sigstore Build Provenance"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-111111?style=flat-square&labelColor=222222" alt="Windows x64">
-  <img src="https://img.shields.io/badge/idle%20CPU-0.0%25-111111?style=flat-square&labelColor=222222" alt="0.0% Idle CPU">
-  <img src="https://img.shields.io/badge/tray%20RAM-~1.9%20MB-111111?style=flat-square&labelColor=222222" alt="1.9 MB Tray RAM">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=222222" alt="MIT License"></a>
+  <a href="https://github.com/barkns/SoloDPI/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/barkns/SoloDPI/ci.yml?style=flat-square&label=CI%20Build&labelColor=1a1a1a&color=2e7d32" alt="CI Status"></a>
+  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/github/v/release/barkns/SoloDPI?style=flat-square&label=Release&labelColor=1a1a1a&color=111111" alt="Latest Release"></a>
+  <a href="https://github.com/barkns/SoloDPI/releases"><img src="https://img.shields.io/github/downloads/barkns/SoloDPI/total?style=flat-square&label=Downloads&labelColor=1a1a1a&color=111111" alt="Downloads"></a>
+  <a href="https://github.com/barkns/SoloDPI/stargazers"><img src="https://img.shields.io/github/stars/barkns/SoloDPI?style=flat-square&label=Stars&labelColor=1a1a1a&color=111111" alt="GitHub Stars"></a>
+  <a href="https://github.com/barkns/SoloDPI/attestations"><img src="https://img.shields.io/badge/provenance-Sigstore%20Attested-111111?style=flat-square&labelColor=1a1a1a" alt="Sigstore Build Provenance"></a>
+  <img src="https://img.shields.io/badge/idle%20CPU-0.0%25-111111?style=flat-square&labelColor=1a1a1a" alt="0.0% Idle CPU">
+  <img src="https://img.shields.io/badge/tray%20RAM-~1.9%20MB-111111?style=flat-square&labelColor=1a1a1a" alt="1.9 MB Tray RAM">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=1a1a1a" alt="MIT License"></a>
+</p>
+
+<p>
+  <a href="https://github.com/barkns/SoloDPI/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%C4%B0ndir%20%2F%20Download%20SoloDPI%20(Windows%20x64)-622%20KB-eaeaea?style=for-the-badge&labelColor=111111" alt="Download SoloDPI"></a>
 </p>
 
 <p>
   <b><a href="#-türkçe">🇹🇷 Türkçe</a></b> &nbsp;·&nbsp;
   <b><a href="#-english">🇬🇧 English</a></b> &nbsp;·&nbsp;
   <a href="#güvenlik-ve-virüssüzlük-kanıtı">Güvenlik & Doğrulama</a> &nbsp;·&nbsp;
-  <a href="https://github.com/barkns/SoloDPI/releases/latest">İndir / Download</a>
+  <a href="https://github.com/barkns/SoloDPI/attestations">Sigstore Kanıtı</a>
 </p>
 
 <br />
 
-<img src="assets/preview.png" alt="SoloDPI Interface Preview" width="880" />
+<img src="assets/demo.gif" alt="SoloDPI Live Demo" width="460" />
+
+<p><sub>Gerçek uygulama içi kayıt — yumuşak grileşme/kararma geçişleri, canlı trafik nabzı, 4 İSS motoru ve tek tık erişim testi.</sub></p>
 
 </div>
 
@@ -36,9 +43,17 @@
 
 ### GoodbyeDPI'ın En Büyük Sorunu Artık Tarih Oldu
 
-Klasik GoodbyeDPI `.cmd` dosyalarını veya Windows servislerini çalıştırdığınızda sistemdeki **her şey** — oyunlarınız, anti-cheat istemcileriniz, bankacılık siteleriniz, Steam indirmeleriniz ve normalde sorunsuz açılan tüm siteler — tek seferde DPI manipülasyonuna girer. Siyah CMD penceresi açık kalır, bir yöntem çalışmazsa servisi kaldırıp başka `.cmd` denemek zorunda kalırsınız, bazen normal siteler yavaşlar.
+Klasik GoodbyeDPI `.cmd` dosyalarını veya Windows servislerini çalıştırdığınızda sistemdeki **her şey** — oyunlarınız, anti-cheat istemcileriniz, bankacılık siteleriniz, Steam indirmeleriniz ve normalde sorunsuz açılan tüm siteler — tek seferde DPI manipülasyonuna girer. Siyah CMD penceresi açık kalır, bir yöntem çalışmazsa servisi kaldırıp başka `.cmd` denemek zorunda kalırsınız.
 
 **SoloDPI bu sorunu kökten çözer.**
+
+```mermaid
+flowchart LR
+    G["Valorant / CS2 / Banka<br/>(Seçili Olmayanlar)"] -->|"Dokunulmaz · +0 ms"| NET["Normal İnternet"]
+    A["Discord / Brave<br/>(Seçili Uygulamalar)"] --> FLOW["SoloDPI · WinDivert 2.2<br/>(Flow PID Eşleştirme)"]
+    FLOW -->|"Sadece ilk el sıkışma"| DPI["TTL / BadSeq / 2B Ters Parçalama<br/>+ Yandex DNS · QUIC→TCP"]
+    DPI -->|"Şifreli veride %0 yük"| OK["Engelsiz Bağlantı"]
+```
 
 - **Sadece İstediğin Uygulamalar DPI'da:** Discord'u mu açmak istiyorsun? Sadece Discord DPI'dan geçer. Yanına Brave veya Chrome mu eklemek istiyorsun? Tek tıkla ikisi birden DPI'ya bağlanır. Oyunların, indirmelerin ve diğer tüm programların **%100 kendi doğal internetinle** çalışmaya devam eder.
 - **İstediğinde Tek Tıkla Tüm Sistem:** Tek bir anahtarla klasik GoodbyeDPI gibi tüm bilgisayarı komple DPI moduna alabilir, istediğin an kapatıp tekrar yalnızca seçili uygulamalara dönebilirsin.
@@ -61,33 +76,25 @@ Klasik GoodbyeDPI `.cmd` dosyalarını veya Windows servislerini çalıştırdı
 | **Dosya Boyutu** | **`622 KB`** | `~150 KB` (Arayüzsüz) | `50–120 MB` | `100+ MB` |
 | **Modern 1460B Post-Quantum TLS (`ML-KEM`)** | **Tam Destek** | Eski filtrelerde kopabilir | Değişken | Evet |
 | **QUIC → TCP `<1 ms` Hızlı Geçiş** | **ICMP Port Unreachable** | Sessiz düşürme (1–4 sn bekler) | — | — |
+| **Kriptografik Derleme Kanıtı (Sigstore)** | **Evet** | Hayır | Hayır | Hayır |
 
 ---
 
 ### Menü Menü Kullanım Rehberi
 
-#### 1. Uygulamalar Ekranı
-
 <p align="center">
-  <img src="assets/screenshot-apps.png" alt="SoloDPI Uygulamalar Menüsü" width="410" />
+  <img src="assets/preview.png" alt="SoloDPI Uygulamalar ve Durum Ekranları" width="840" />
 </p>
 
+#### 1. Uygulamalar Ekranı
 - **Üst Durum Başlığı ve Canlı Nabız:** Sol üstteki gümüş nokta, DPI motorundan gerçekten bir paket geçtiğinde yumuşak bir nefes alır; hemen altında o an aktif olan uygulamalar (`Discord, Brave Browser` veya `Tüm Sistem`) görünür.
 - **Tüm Sistem (Komple Açık) Bandı:** Tek tıkla bilgisayardaki tüm uygulamaları DPI'dan geçirir. Kapatıldığında ya da alttan herhangi bir uygulamaya tıklandığında anında uygulama bazlı moda döner.
-- **Anlık Arama, `+ Ekle` ve `Yenile`:** Açık uygulamalar arasında anında filtreleme yapın. O an kapalı olan bir oyunu veya tarayıcıyı `+ Ekle` ile `.exe` seçerek listeye sabitleyin.
-- **Uygulama Satırları ve Çoklu İşlem Desteği:** Discord, Chrome ve Brave gibi Chromium/Electron uygulamaları ağ bağlantısını arka plandaki *Network Service* alt işleminden açar. SoloDPI uygulamaları `.exe` yoluna göre gruplar (`Discord.exe · 6`, `brave.exe · 14`) ve tüm mevcut/yeni alt işlemleri otomatik olarak DPI kapsamına alır.
+- **Anlık Arama, `+ Ekle` ve `Yenile`:** Açık uygulamalar arasında anında filtreleme yapın. O an kapalı olan bir uygulamayı `+ Ekle` ile `.exe` seçerek listeye sabitleyin.
+- **Çoklu İşlem Gruplaması:** Discord, Chrome ve Brave gibi Chromium/Electron uygulamaları ağ soketlerini arka plandaki *Network Service* alt işleminden açar. SoloDPI uygulamaları `.exe` yoluna göre gruplar (`Discord.exe · 6`, `brave.exe · 14`) ve tüm mevcut/yeni alt işlemleri otomatik olarak DPI kapsamına alır.
 - **Sık Kullanılanlar Yıldızı (`★`):** İstediğiniz uygulamaları yıldızlayarak listenin en üstünde tutun — uygulama kapalıyken bile tek tıkla hazır bekler.
 - **Canlı Trafik Nabzı:** DPI açık olan her satırın sol kenar çizgisi ve sağdaki mikro gümüş noktası, o uygulamadan gerçek DPI paketi aktığında anlık olarak parlar; sahte animasyon yoktur.
-- **Alt Durum Çubuğu:** Aktif DPI profili, canlı `dpi` / `dns` paket sayaçları ve sağ altta `pencereler` / `tüm işlemler` liste filtresi.
-
----
 
 #### 2. Durum, İSS Profilleri ve Ayarlar Ekranı
-
-<p align="center">
-  <img src="assets/screenshot-status.png" alt="SoloDPI Durum ve Ayarlar Menüsü" width="410" />
-</p>
-
 - **Canlı Telemetri Şeridi (`DPI` · `DNS` · `NORMAL` · `QUIC→TCP`):** Kaç el sıkışma paketinin DPI engelini aştığını, kaç DNS sorgusunun yönlendirildiğini, seçili olmayan kaç paketin dokunulmadan geçtiğini ve tarayıcıların kaç QUIC paketinin `<1 ms` içinde TCP'ye çevrildiğini anlık izleyin.
 - **DPI Yöntemi (İSS Profili) Seçici:** Varsayılan yöntem hattınızda çalışmazsa servis silip yeni `.cmd` aramak yerine tek tıkla diğer Türkiye yöntemlerine geçin ve alttaki **Test Et** tuşuna basın:
 
@@ -98,11 +105,9 @@ Klasik GoodbyeDPI `.cmd` dosyalarını veya Windows servislerini çalıştırdı
 | **`-9 · BadSeq`** | Açık / Kapalı | `alternative5_superonline.cmd` (DNS Açık)<br>`alternative6_superonline.cmd` (DNS Kapalı) | **Superonline Fiber** ve CGNAT hatları. TTL düşürmez; yanlış TCP Sequence/Ack (`-10000`/`-66000`) + bozuk checksum + 2B ters parçalama kullanır. |
 | **`TTL 3`** | Açık / Kapalı | `alternative3_superonline.cmd` (DNS Açık)<br>`alternative_superonline.cmd` (DNS Kapalı) | Superonline klasik hatlar — parçalamasız `TTL=3` sahte paket yöntemi. |
 
-- **Otomatik Bağlanma:** Seçtiğiniz uygulamaları `solodpi.config.json` içine kaydeder. Uygulamayı veya bilgisayarı yeniden başlattığınızda hiçbir şeye basmadan otomatik bağlar.
-- **Windows ile Tepside Sessiz Başlat:** Windows Görev Zamanlayıcı (`/RL HIGHEST`) kullanarak UAC uyarısı veya pencere açmadan doğrudan sağ altta sistem tepsisinde başlar.
-- **DNS Yönlendirme:** Hedef uygulama aktifken UDP:53 DNS sorgularını şeffaf biçimde Yandex DNS (`77.88.8.8:1253` / IPv6 `2a02:6b8::feed:0ff:1253`) üzerinden geçirir ve DNS önbelleğini temizler. Kendi sistem DNS'inizi (ör. Cloudflare/DoH) kullanmak isterseniz tek tıkla kapatabilirsiniz.
-- **QUIC → TCP Hızlı Geçiş:** Chrome/Brave gibi tarayıcıların UDP:443 (HTTP/3 QUIC) paketlerini sessizce düşürüp 1–4 saniye bekletmek yerine anında gelen **ICMP Port Unreachable** paketi enjekte ederek `<1 ms` içinde TCP/DPI'ya geçirir.
-- **Tek Tık `Test Et`:** `77.88.8.8:1253` DNS yanıtını ve `discord.com:443` TLS `ServerHello` el sıkışmasını gerçekten test eder ve milisaniye gecikmesini gösterir.
+- **Otomatik Bağlanma & Windows ile Sessiz Başlatma:** Seçtiğiniz uygulamaları `solodpi.config.json` içinde hatırlar; Windows Görev Zamanlayıcı (`/RL HIGHEST`) ile UAC veya pencere açmadan sağ altta sistem tepsisinde hazır başlar.
+- **DNS Yönlendirme & QUIC → TCP Hızlı Geçiş:** Hedef uygulama aktifken UDP:53 sorgularını Yandex DNS (`77.88.8.8:1253` / IPv6 `2a02:6b8::feed:0ff:1253`) üzerinden geçirir ve tarayıcılarda UDP:443 QUIC paketlerini anında **ICMP Port Unreachable** ile `<1 ms` içinde TCP/DPI'ya düşürür.
+- **Tek Tık `Test Et`:** Aktif DNS ayarınızla `discord.com:443` TLS `ServerHello` el sıkışmasını gerçekten test eder ve milisaniye gecikmesini gösterir.
 - **Sistem Tepsisi Yönetimi:** Pencereyi kapattığınızda uygulama sağ alt tepsiye iner ve RAM'i `~1.9 MB` seviyesine boşaltır. Tepsi ikonuna sağ tıklayarak pencereyi açmadan **Tüm Sistem Aç/Kapat**, **DPI'ı Durdur** ve **Uygulamayı Kapat** komutlarını anında çalıştırabilirsiniz.
 
 ---
@@ -110,7 +115,7 @@ Klasik GoodbyeDPI `.cmd` dosyalarını veya Windows servislerini çalıştırdı
 ### Kurulum ve Çalıştırma
 
 #### Hazır Sürüm (Önerilen)
-1. [**Releases**](https://github.com/barkns/SoloDPI/releases/latest) sayfasından `SoloDPI-v0.3.0-win64.zip` dosyasını indirin.
+1. [**Releases**](https://github.com/barkns/SoloDPI/releases/latest) sayfasından son sürüm `SoloDPI-v*-win64.zip` dosyasını indirin.
 2. ZIP içeriğini kalıcı bir klasöre çıkarın (`SoloDPI.exe`, `WinDivert.dll` ve `WinDivert64.sys` aynı klasörde olmalıdır).
 3. `SoloDPI.exe` dosyasına çift tıklayın (WinDivert çekirdek sürücüsü için Yönetici izni ister).
 4. Listeden DPI'ya bağlamak istediğiniz uygulamaları açın — hepsi bu.
@@ -135,12 +140,12 @@ Derlenen çalıştırılabilir dosya `dist\SoloDPI.exe` konumuna üretilir. Yan�
 
 | Kanıt Katmanı | Nasıl Doğrularsınız? | Ne Kanıtlar? |
 |---|---|---|
-| **1. GitHub Sunucularında Derleme + Sigstore İmzası** | `gh attestation verify SoloDPI.exe --repo barkns/SoloDPI` | `SoloDPI.exe` şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında bu kaynak koddan derlenip kriptografik olarak mühürlenmiştir. |
+| **1. GitHub Sunucularında Derleme + Sigstore İmzası** | `gh attestation verify SoloDPI.exe --repo barkns/SoloDPI` *(veya [tarayıcıdan](https://github.com/barkns/SoloDPI/attestations))* | `SoloDPI.exe` şahsi bir bilgisayardan değil, doğrudan GitHub'ın herkese açık [`windows-latest`](.github/workflows/release.yml) sunucularında bu kaynak koddan derlenip kriptografik olarak mühürlenmiştir. |
 | **2. SHA-256 Bütünlük Dosyası** | `Get-FileHash SoloDPI.exe -Algorithm SHA256` | İndirdiğiniz dosyanın Release sayfasındaki `SHA256SUMS.txt` ile bayt-bayt aynı olduğunu doğrular. |
 | **3. Resmi İmzalı `WinDivert64.sys`** | `Get-AuthenticodeSignature WinDivert64.sys` | Sürücü dosyası doğrudan resmi [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) paketinden SHA-256 kontrolüyle alınır ve geçerli dijital imzaya (`Valid`) sahiptir. İsterseniz silip `reqrypt.org`'dan kendiniz indirip koyabilirsiniz. |
 | **4. Yalnızca 3 Bağımlılık · Sıfır Telemetri** | [`Cargo.toml`](Cargo.toml) dosyasını inceleyin | Yalnızca `windows-sys`, `serde`, `serde_json` kullanılır. Tek bir HTTP istemcisi, analitik, şifreleyici veya paketleyici (`UPX`) yoktur. |
-| **5. Sıfır Arka Plan İnternet Trafiği** | Windows Kaynak İzleyici (`resmon.exe`) | SoloDPI hiçbir geliştirici sunucusuna bağlanmaz. Kendi başına dışarı gönderdiği tek paket, siz elle **`Test Et`** tuşuna bastığınızda `discord.com:443` ve `77.88.8.8:1253`'e giden test isteğidir. |
-| **6. Sıfır Güven: Kendiniz Derleyin** | `git clone` → `.\build.ps1` | Hiçbir hazır `.exe`'ye güvenmek zorunda değilsiniz; tüm proje ~2.500 satır açık Rust kodudur ve 15 saniyede kendi bilgisayarınızda derlenir. |
+| **5. Sıfır Arka Plan İnternet Trafiği** | Windows Kaynak İzleyici (`resmon.exe`) | SoloDPI hiçbir geliştirici sunucusuna bağlanmaz. Kendi başına dışarı gönderdiği tek paket, siz elle **`Test Et`** tuşuna bastığınızda `discord.com:443` adresine giden erişim testidir. |
+| **6. Sıfır Güven: Kendiniz Derleyin** | `git clone` → `.\build.ps1` | Hiçbir hazır `.exe`'ye güvenmek zorunda değilsiniz; proje yalnızca 9 küçük, okunabilir Rust dosyasından oluşur ve saniyeler içinde kendi bilgisayarınızda derlenir. |
 
 <details>
 <summary><b>Windows SmartScreen veya VirusTotal neden uyarı verebilir? (False Positive açıklaması)</b></summary>
@@ -153,10 +158,12 @@ Detaylı doğrulama adımları için [`SECURITY.md`](SECURITY.md) dosyasına bak
 </details>
 
 <details>
-<summary><b>Sık Sorulan Sorular (Oyunlarda Anti-Cheat, Superonline, Kaspersky)</b></summary>
+<summary><b>Sık Sorulan Sorular (Oyunlarda Anti-Cheat, Superonline, Eski GoodbyeDPI, Kaspersky)</b></summary>
 
 - **Oyunlarda (Vanguard / VAC / Faceit) sorun veya ban riski olur mu?**  
   Uygulama bazlı modda yalnızca seçtiğiniz uygulamaların (ör. Discord) el sıkışma paketlerine dokunulur; oyunlarınızın paketleri hiç değiştirilmeden normal internetinizden geçer.
+- **Eski GoodbyeDPI servisini kaldırmalı mıyım?**  
+  Evet. Eski GoodbyeDPI Windows servisi arka planda çalışıyorsa çakışma olmaması için önce `service_remove.cmd` ile kaldırın.
 - **Superonline Fiber'de varsayılan yöntem çalışmazsa ne yapmalıyım?**  
   `Durum` sekmesindeki **DPI YÖNTEMİ** şeridinden sırasıyla **`-9 · BadSeq`**, **`TTL 3`** ve **`-5 · Auto-TTL`** profillerini seçip **`Test Et`** tuşuna basın.
 - **Kaspersky kullanıyorsam neden çalışmıyor?**  
@@ -169,14 +176,22 @@ Detaylı doğrulama adımları için [`SECURITY.md`](SECURITY.md) dosyasına bak
 
 ### The One Big Problem with GoodbyeDPI — Solved Permanently
 
-Running classic GoodbyeDPI batch scripts or Windows services forces **every single process on your PC** through DPI packet manipulation — including online games, anti-cheat clients, banking portals, and sites that never needed it. You're stuck with black console windows, installing/removing services every time you want to try a different ISP workaround, or disabling DPI manually before launching a game.
+Running classic GoodbyeDPI batch scripts or Windows services forces **every single process on your PC** through DPI packet manipulation — including online games, anti-cheat clients, banking portals, and sites that never needed it. You're stuck with black console windows, installing/removing services every time you want to test another ISP workaround, or disabling DPI manually before launching a game.
 
-**SoloDPI fixes all of it.**
+**SoloDPI solves all of it.**
+
+```mermaid
+flowchart LR
+    G["Games / Anti-Cheat / Banking<br/>(Unselected Apps)"] -->|"Untouched · +0 ms"| NET["Native Internet"]
+    A["Discord / Brave<br/>(Selected Apps)"] --> FLOW["SoloDPI · WinDivert 2.2<br/>(Flow PID Attribution)"]
+    FLOW -->|"Initial handshake only"| DPI["TTL / BadSeq / 2B Reverse Frag<br/>+ Yandex DNS · QUIC→TCP"]
+    DPI -->|"0% bulk payload overhead"| OK["Unblocked Connection"]
+```
 
 - **True Per-Application Routing:** Want only Discord behind DPI? Only Discord's packets are touched. Want Discord + Brave together? Flip both switches. Every other app, game, and download stays **100% on your untouched native connection**.
 - **One-Click System-Wide Toggle:** Need full system-wide bypass for a moment? Toggle **Tüm Sistem** on, and switch back to per-app routing anytime with one click.
 - **Not a VPN — Zero Latency Penalty:** No remote proxy, no bandwidth cap, no extra ping. SoloDPI only inspects initial outbound TLS `ClientHello` / HTTP request headers using WinDivert 2.2 kernel-level byte filters; **0% of encrypted TLS application data (`0x17`)** ever crosses into userspace.
-- **All 7 Turkey ISP Workarounds in One Native App:** Built-in support for `-5 --set-ttl 5`, `-5 --auto-ttl` (live `SYN-ACK` hop estimation), `-9 --wrong-chksum --wrong-seq` (Superonline Fiber / CGNAT), and `--set-ttl 3`, paired with an independent Yandex DNS (`77.88.8.8:1253` / IPv6) redirect switch.
+- **All 7 Turkey ISP Workarounds in One Native App:** Built-in support for `-5 --set-ttl 5`, `-5 --auto-ttl` (live `SYN-ACK` hop estimation), `-9 --wrong-chksum --wrong-seq` (Superonline Fiber / CGNAT), and `--set-ttl 3`, paired with an independent Yandex DNS (`77.88.8.8:1253` / IPv6) redirect toggle.
 - **Built for Gamers and Low-Overhead Purists:** Zero Electron, zero WebView2, zero OpenGL/Direct2D GPU drivers loaded into RAM. Written in pure Rust + native Win32 (`CreateDIBSection` + ClearType GDI): **622 KB** single binary, **0.0% idle CPU**, **~3.6 MB RAM open / ~1.9 MB in system tray**.
 
 ---
@@ -194,29 +209,32 @@ Running classic GoodbyeDPI batch scripts or Windows services forces **every sing
 | **Executable Size** | **`622 KB`** | `~150 KB` (CLI only) | `50–120 MB` | `100+ MB` |
 | **1460B Post-Quantum TLS (`ML-KEM-768`)** | **Full Kernel Support** | Missed by `<= 1200` filters | Varies | Yes |
 | **QUIC → TCP Fallback** | **`<1 ms` (ICMP Port Unreachable)** | Silent drop (1–4 s stall) | — | — |
+| **Sigstore Build Provenance** | **Yes** | No | No | No |
 
 ---
 
-### Technical Architecture Highlights
+### Menu Walkthrough & Built-in ISP Engines
 
-1. **Dual-Layer WinDivert 2.2 Engine (`FLOW` + `NETWORK`):**
-   - `WINDIVERT_LAYER_FLOW` (`SNIFF | RECV_ONLY`) tracks socket ownership `(Protocol, LocalPort, RemotePort) → PID` directly from the kernel, backed by protocol-split `GetExtendedTcpTable` / `GetExtendedUdpTable` fallback for bursty parallel Chromium/Brave connections.
-   - Processes are grouped by normalized `.exe` image path so multi-process apps (Discord, Chrome, Brave, Edge) automatically include all current and future *Network Service* child processes.
-2. **Kernel-Level Byte Filtering (`0%` Bulk Payload Overhead):**
-   - Outbound HTTPS traffic is filtered inside the WinDivert kernel driver using `tcp.Payload[0] == 0x16 and tcp.Payload[1] == 0x03 and tcp.Payload[5] == 0x01`, capturing modern 1440–1460 byte post-quantum `X25519MLKEM768` `ClientHello` packets while leaving encrypted `0x17` bulk streams completely untouched.
-   - Zero heap allocations inside the packet hot loop.
-3. **Instant `<1 ms` QUIC → TCP Browser Fallback:**
-   - Instead of blackholing UDP:443 QUIC Initial packets (which causes browsers to stall 1–4 seconds retrying), SoloDPI injects a valid inbound **ICMPv4 (Type 3, Code 3)** or **ICMPv6 (Type 1, Code 4) Port Unreachable** packet exclusively for targeted apps, triggering instant TCP:443 + DPI fallback.
-4. **Pure Rust + Native Win32 UI (`0.0%` Idle CPU):**
-   - Renders directly onto a double-buffered 32-bit `CreateDIBSection` with native ClearType `Segoe UI` / `Consolas` text and subpixel SDF vector controls.
-   - Animation timers automatically call `KillTimer` the instant hover/toggle transitions or real packet activity pulses settle; hiding to the system tray frees the backbuffer and calls `SetProcessWorkingSetSize(-1, -1)`.
+| Apps View (`Uygulamalar`) | Status & ISP Profiles (`Durum`) |
+| :---: | :---: |
+| <img src="assets/screenshot-apps.png" alt="SoloDPI Apps View" width="380" /> | <img src="assets/screenshot-status.png" alt="SoloDPI Status View" width="380" /> |
+
+- **Apps View:** Toggle any running or pinned app independently, star favorites (`★`) so they stay pinned even when closed, monitor real per-app packet activity via the **Live Silver Traffic Pulse**, or switch to **System-Wide (`Tüm Sistem`)** with one click. Multi-process apps (Discord, Chrome, Brave) are grouped by `.exe` path so all *Network Service* child processes are automatically covered.
+- **Status View:** Live 4-column telemetry (`DPI` · `DNS` · `NORMAL` · `QUIC→TCP`), instant **ISP Bypass Engine** switcher, Auto-Attach persistence, silent Windows Task Scheduler logon startup (`/RL HIGHEST --silent`), independent Yandex DNS toggle, `<1 ms` ICMP Port Unreachable QUIC → TCP fallback, and one-click `discord.com:443` reachability test (`Test Et`):
+
+| SoloDPI Engine | DNS Toggle | Equivalent GoodbyeDPI-Turkey `.cmd` | Recommended For |
+|---|:---:|---|---|
+| **`-5 · TTL 5`** *(Default)* | On | `turkey_dnsredir.cmd` | Turk Telekom, TurkNet, Kablonet, Millenicom |
+| **`-5 · Auto-TTL`** | On / Off | `alternative4` / `alternative2` | Networks where fixed `TTL=5` slows down certain sites (estimates hop distance from `SYN-ACK`) |
+| **`-9 · BadSeq`** | On / Off | `alternative5` / `alternative6` | **Superonline Fiber** & CGNAT (preserves TTL; uses wrong Seq/Ack + corrupted TCP checksum + 2B reverse frag) |
+| **`TTL 3`** | On / Off | `alternative3` / `alternative1` | Classic Superonline routes (`TTL=3` decoy without fragmentation) |
 
 ---
 
 ### Quick Start & Building from Source
 
 #### Prebuilt Release
-1. Download `SoloDPI-v0.3.0-win64.zip` from [**Releases**](https://github.com/barkns/SoloDPI/releases/latest).
+1. Download the latest `SoloDPI-v*-win64.zip` from [**Releases**](https://github.com/barkns/SoloDPI/releases/latest).
 2. Extract all files (`SoloDPI.exe`, `WinDivert.dll`, `WinDivert64.sys`) into a folder.
 3. Run `SoloDPI.exe` (UAC prompt is required to load the WinDivert kernel driver).
 4. Flip the switch next to any app you want routed through DPI.
@@ -229,8 +247,9 @@ git clone https://github.com/barkns/SoloDPI.git
 cd SoloDPI
 .\build.ps1
 ```
-Run unit tests (including WinDivert filter compilation & packet fragmentation tests):
+Run Clippy & unit tests (including WinDivert filter compilation and packet fragmentation tests):
 ```powershell
+cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
@@ -240,14 +259,24 @@ cargo test
 
 Don't take *"it's virus-free"* on faith. Every SoloDPI release is independently and cryptographically verifiable (full guide in [`SECURITY.md`](SECURITY.md)):
 
-- **GitHub Actions + Sigstore Build Provenance:** Official releases are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never built privately on a personal PC — and cryptographically attested with Sigstore. Verify any downloaded binary with one command:
+- **GitHub Actions + Sigstore Build Provenance:** Official releases are compiled on GitHub's public `windows-latest` runners ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — never uploaded privately from a personal PC — and cryptographically attested with Sigstore. Inspect online at [attestations](https://github.com/barkns/SoloDPI/attestations) or verify locally:
   ```powershell
   gh attestation verify SoloDPI.exe --repo barkns/SoloDPI
   ```
 - **SHA-256 Checksums (`SHA256SUMS.txt`):** Published alongside every release so you can verify file integrity via `Get-FileHash`.
-- **Official Digitally Signed `WinDivert64.sys`:** Downloaded directly from [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) with SHA-256 verification and valid kernel code signature (`Get-AuthenticodeSignature WinDivert64.sys`). You can also replace it with your own copy from `reqrypt.org`.
+- **Official Digitally Signed `WinDivert64.sys`:** Downloaded directly from [`basil00/WinDivert v2.2.2`](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) with SHA-256 verification and valid kernel signature (`Get-AuthenticodeSignature WinDivert64.sys`). You can also drop in your own copy from `reqrypt.org`.
 - **3 Dependencies · Zero Telemetry · Zero Phone-Home:** Only `windows-sys`, `serde`, and `serde_json` in [`Cargo.toml`](Cargo.toml). No HTTP clients, no analytics, no packers (`UPX`), and zero background connections.
-- **Why SmartScreen / VirusTotal May Warn:** Unsigned indie Windows executables trigger Windows SmartScreen (`More info → Run anyway`), and WinDivert's kernel packet-interception driver triggers `RiskTool`/`HackTool` heuristics on some AV engines (the same false positives seen on GoodbyeDPI). You can always inspect the ~2,500 lines of Rust and build locally with `.\build.ps1`.
+
+<details>
+<summary><b>FAQ (SmartScreen / VirusTotal False Positives, Anti-Cheat, Existing GoodbyeDPI Service)</b></summary>
+
+- **Why does SmartScreen or VirusTotal sometimes flag it?**  
+  Unsigned indie Windows `.exe` files trigger Windows SmartScreen (`More info → Run anyway`), and WinDivert's kernel packet driver triggers `RiskTool`/`HackTool` heuristics on some AV engines (the exact same false positives seen on GoodbyeDPI). Inspect all 9 readable Rust files or build locally with `.\build.ps1`.
+- **Is it safe with online games / Anti-Cheat (Vanguard, VAC, Faceit)?**  
+  In per-app mode, SoloDPI leaves unselected processes completely untouched — game packets never get modified.
+- **Should I uninstall an existing GoodbyeDPI service first?**  
+  Yes — run `service_remove.cmd` from your old GoodbyeDPI folder first so two WinDivert drivers don't compete.
+</details>
 
 ---
 

@@ -11,12 +11,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+          components: clippy
 
       - name: Fetch official WinDivert 2.2.2 for filter verification test
         shell: pwsh
@@ -33,6 +34,9 @@ jobs:
           $dll = Get-ChildItem -Path "windivert_tmp" -Recurse -Filter "WinDivert.dll" | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
           Copy-Item -Force $dll.FullName "dist\WinDivert.dll"
           Remove-Item -Recurse -Force "windivert.zip","windivert_tmp"
+
+      - name: Run Clippy lints
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Run unit & WinDivert filter tests
         run: cargo test --locked -- --nocapture

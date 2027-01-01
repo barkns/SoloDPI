@@ -494,7 +494,16 @@ impl DibCanvas {
         }
     }
 
-    fn draw_aa_segment(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, half_t: f32, col: Rgb, opacity: f32) {
+    fn draw_aa_segment(
+        &mut self,
+        p0: (f32, f32),
+        p1: (f32, f32),
+        half_t: f32,
+        col: Rgb,
+        opacity: f32,
+    ) {
+        let (x0, y0) = p0;
+        let (x1, y1) = p1;
         let min_x = (x0.min(x1) - half_t - 1.5).floor() as i32;
         let min_y = (y0.min(y1) - half_t - 1.5).floor() as i32;
         let max_x = (x0.max(x1) + half_t + 1.5).ceil() as i32;
@@ -538,17 +547,15 @@ impl DibCanvas {
         }
         let inner_r = outer_r * 0.44;
         let mut pts = [(0.0f32, 0.0f32); 10];
-        for i in 0..10 {
+        for (i, pt) in pts.iter_mut().enumerate() {
             let angle = -std::f32::consts::FRAC_PI_2 + (i as f32) * std::f32::consts::PI / 5.0;
             let r = if i % 2 == 0 { outer_r } else { inner_r };
-            pts[i] = (cx + r * angle.cos(), cy + r * angle.sin());
+            *pt = (cx + r * angle.cos(), cy + r * angle.sin());
         }
 
         if !filled {
             for i in 0..10 {
-                let (ax, ay) = pts[i];
-                let (bx, by) = pts[(i + 1) % 10];
-                self.draw_aa_segment(ax, ay, bx, by, 0.6, col, opacity);
+                self.draw_aa_segment(pts[i], pts[(i + 1) % 10], 0.6, col, opacity);
             }
             return;
         }
@@ -1043,7 +1050,7 @@ impl NativeApp {
     fn install_tray_icon(&mut self) {
         unsafe {
             let hinst = GetModuleHandleW(std::ptr::null());
-            let mut hicon = LoadIconW(hinst, 1usize as *const u16);
+            let mut hicon = LoadIconW(hinst, std::ptr::without_provenance::<u16>(1));
             if hicon.is_null() {
                 hicon = LoadIconW(std::ptr::null_mut(), IDI_APPLICATION);
             }
@@ -1823,10 +1830,8 @@ impl NativeApp {
         self.canvas
             .draw_aa_ring(scx, scy, self.sf(4.0), self.sf(1.2), TEXT_FAINT, 1.0);
         self.canvas.draw_aa_segment(
-            scx + self.sf(2.9),
-            scy + self.sf(2.9),
-            scx + self.sf(6.0),
-            scy + self.sf(6.0),
+            (scx + self.sf(2.9), scy + self.sf(2.9)),
+            (scx + self.sf(6.0), scy + self.sf(6.0)),
             self.sf(0.65),
             TEXT_FAINT,
             1.0,
@@ -2063,7 +2068,7 @@ impl NativeApp {
         let act_h = self.s(38);
         let test_h = if test_res.is_some() { self.s(30) } else { 0 };
         let log_row_h = self.s(20);
-        let log_count = logs.len().min(16).max(1) as i32;
+        let log_count = logs.len().clamp(1, 16) as i32;
         let total_content = tel_h
             + sec_h
             + prof_bar_h
@@ -2557,14 +2562,14 @@ impl NativeApp {
             HitId::AppUnpin(idx) => self.unpin_app_at(idx),
             HitId::TelCell(_) => {}
             HitId::ProfileBtn(idx) => {
-                if let Some(&prof) = DpiProfile::ALL.get(idx) {
-                    if self.config.dpi_profile != prof {
-                        self.config.dpi_profile = prof;
-                        self.logger
-                            .info(format!("DPI yöntemi değiştirildi: {}", prof.short_label()));
-                        self.sync_engine_options();
-                        self.ensure_anim_timer();
-                    }
+                if let Some(&prof) = DpiProfile::ALL.get(idx)
+                    && self.config.dpi_profile != prof
+                {
+                    self.config.dpi_profile = prof;
+                    self.logger
+                        .info(format!("DPI yöntemi değiştirildi: {}", prof.short_label()));
+                    self.sync_engine_options();
+                    self.ensure_anim_timer();
                 }
             }
             HitId::SetAutoAttach => {
@@ -2717,7 +2722,7 @@ pub fn run(start_silent: bool) {
 
         let hinst = GetModuleHandleW(std::ptr::null());
         let cls_name = wide_null(MAIN_WINDOW_CLASS);
-        let mut hicon = LoadIconW(hinst, 1usize as *const u16);
+        let mut hicon = LoadIconW(hinst, std::ptr::without_provenance::<u16>(1));
         if hicon.is_null() {
             hicon = LoadIconW(std::ptr::null_mut(), IDI_APPLICATION);
         }
@@ -2968,20 +2973,18 @@ unsafe extern "system" fn main_wnd_proc(
                             app.request_redraw();
                         }
                     }
-                    TIMER_PULSE => {
-                        if app.visible && app.engine.is_running() {
-                            let s = app.engine.stats();
-                            let changed = s.dpi_bypassed != app.last_seen_stats.dpi_bypassed
-                                || s.dns_redirected != app.last_seen_stats.dns_redirected
-                                || s.quic_dropped != app.last_seen_stats.quic_dropped
-                                || s.passthrough != app.last_seen_stats.passthrough;
-                            if changed {
-                                app.last_seen_stats = s;
-                                app.request_redraw();
-                            }
-                            if app.engine.global_pulse() > 0.005 {
-                                app.ensure_anim_timer();
-                            }
+                    TIMER_PULSE if app.visible && app.engine.is_running() => {
+                        let s = app.engine.stats();
+                        let changed = s.dpi_bypassed != app.last_seen_stats.dpi_bypassed
+                            || s.dns_redirected != app.last_seen_stats.dns_redirected
+                            || s.quic_dropped != app.last_seen_stats.quic_dropped
+                            || s.passthrough != app.last_seen_stats.passthrough;
+                        if changed {
+                            app.last_seen_stats = s;
+                            app.request_redraw();
+                        }
+                        if app.engine.global_pulse() > 0.005 {
+                            app.ensure_anim_timer();
                         }
                     }
                     _ => {}

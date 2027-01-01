@@ -114,10 +114,10 @@ impl AppConfig {
 
     pub fn load() -> Self {
         let path = Self::config_path();
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            if let Ok(cfg) = serde_json::from_str::<AppConfig>(&content) {
-                return cfg;
-            }
+        if let Ok(content) = std::fs::read_to_string(&path)
+            && let Ok(cfg) = serde_json::from_str::<AppConfig>(&content)
+        {
+            return cfg;
         }
         Self::default()
     }
