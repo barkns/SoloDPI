@@ -61,6 +61,8 @@ jobs:
         run: cargo test --locked -- --nocapture
 
       - name: Build release binary
+        env:
+          RUSTFLAGS: "--remap-path-prefix=${{ runner.temp }}=/tmp --remap-path-prefix=C:\\Users\\runneradmin=/build"
         run: cargo build --release --locked
 
       - name: Package portable release & SHA256SUMS.txt

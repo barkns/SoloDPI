@@ -1515,7 +1515,7 @@ impl NativeApp {
             if diff.abs() < 0.0025 {
                 *val = target;
             } else {
-                // Fast grileşme (~120ms), gentle kararma (~240ms)
+                // Hover-in ~120ms, hover-out ~240ms
                 let speed = if is_hov { 16.0 } else { 6.5 };
                 *val += diff * (1.0 - (-speed * dt).exp());
                 any_moving = true;
@@ -1635,16 +1635,16 @@ impl NativeApp {
         let footer_h = self.s(28);
         let footer_y = (h - footer_h).max(header_h);
 
-        // 1. Body content (drawn first so fixed header & footer cleanly clip scrolling!)
+        // Body
         match self.active_tab {
             ActiveTab::Apps => self.render_apps_body(header_h, footer_y, w, sf),
             ActiveTab::Status => self.render_status_body(header_h, footer_y, w, sf),
         }
 
-        // 2. Fixed Top Editorial Header
+        // Header
         self.render_header(w, header_h, sf);
 
-        // 3. Fixed Bottom Status Bar
+        // Footer
         self.render_footer(w, footer_y, footer_h, sf);
     }
 
@@ -1742,7 +1742,7 @@ impl NativeApp {
             y += bh;
         }
 
-        // 1. Edge-to-Edge Global Mode Strip
+        // Global mode toggle strip
         let global_h = self.s(52);
         let global_r = RectI::new(0, y, w, global_h);
         self.hit_zones.push(HitZone {
@@ -1820,7 +1820,7 @@ impl NativeApp {
         self.canvas.hline(0, w, y + global_h - 1, HAIRLINE);
         y += global_h;
 
-        // 2. Search Strip (native EDIT child floats over left side; vector icon + flat actions painted here)
+        // Search bar (native EDIT control handles text input)
         let search_h = self.s(36);
         self.canvas
             .fill_rect(RectI::new(0, y, w, search_h), BG_CANVAS);
@@ -1844,7 +1844,7 @@ impl NativeApp {
         self.canvas.hline(0, w, y + search_h - 1, HAIRLINE);
         y += search_h;
 
-        // 3. Scrollable Flat App Rows (strictly clipped to [list_top, bottom_y)!)
+        // Scrollable application list
         let list_top = y;
         let list_h = (bottom_y - list_top).max(0);
         let list_clip = RectI::new(0, list_top, w, list_h);
@@ -2503,9 +2503,6 @@ impl NativeApp {
         );
     }
 
-    // -------------------------------------------------------------------------
-    // INPUT & TRAY DISPATCH
-    // -------------------------------------------------------------------------
     fn handle_click(&mut self) {
         let Some(id) = self.hovered_hit_id() else {
             return;

@@ -15,6 +15,7 @@ if (Test-Path $vswhere) {
     }
 }
 
+$env:RUSTFLAGS = "--remap-path-prefix=$($env:USERPROFILE)=/build --remap-path-prefix=$projDir=/src"
 Write-Host "Building SoloDPI (release)..." -ForegroundColor Gray
 if ($vcvars) {
     cmd /c "`"$vcvars`" >nul && `"$cargo`" build --release --manifest-path `"$projDir\Cargo.toml`""

@@ -521,13 +521,13 @@ mod tests {
         assert!(!tracker.has_targets());
         assert!(!tracker.is_target_flow(PROTO_TCP, 51234, 443));
 
-        // Enable Komple Acik (Global Mode)
+        // Enable global mode
         tracker.set_global_mode(true);
         assert!(tracker.has_targets());
         assert!(tracker.is_target_flow(PROTO_TCP, 51234, 443));
         assert!(tracker.is_target_flow(PROTO_TCP, 60000, 80));
 
-        // Turn Global Mode OFF -> returns cleanly to strict per-app filtering
+        // Disable global mode -> back to per-app filtering
         tracker.set_global_mode(false);
         assert!(!tracker.has_targets());
         assert!(!tracker.is_target_flow(PROTO_TCP, 51234, 443));
